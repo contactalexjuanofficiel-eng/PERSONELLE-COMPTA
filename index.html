@@ -94,15 +94,44 @@ details>.in{padding:0 16px 16px}
 .feuille form{display:grid;gap:10px}
 .feuille label input,.feuille label select{width:100%}
 .feuille input.montant{width:100%;font:700 32px "Space Grotesk",Inter,sans-serif;text-align:center;padding:10px}
+/* Accueil façon appli bancaire */
+.hero{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));margin-bottom:14px}
+.compte{border-radius:20px;padding:20px;color:#fff;background:linear-gradient(135deg,#1747f0 0%,#0b2a9e 100%);box-shadow:0 8px 24px rgba(18,64,224,.25);display:flex;flex-direction:column;gap:6px;min-height:200px}
+.compte .lib{font-size:14px;opacity:.85}
+.compte .solde{font:700 clamp(36px,6vw,48px)/1.05 "Space Grotesk",Inter,sans-serif;white-space:nowrap}
+.compte .solde.neg{color:#ffd2cc}
+.compte .bar{background:rgba(255,255,255,.25)}
+.compte .bar>i.ok{background:#7ef0b0}.compte .bar>i.orange{background:#ffc46b}.compte .bar>i.rouge{background:#ff8a80}
+.compte .btn{background:#fff;color:#1240e0;border-color:#fff}
+.compte .btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.6)}
+.compte form.add{background:rgba(255,255,255,.12)}
+.compte label{color:#fff}
+.hero .voyant{margin:0;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.rapides{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
+.rapide{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:12px 6px;font:600 14px Inter,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;min-height:76px}
+.rapide svg{width:26px;height:26px;stroke:var(--accent);fill:none;stroke-width:1.8}
+.tuiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));margin-bottom:18px}
+.tuile{border-radius:14px;padding:14px;background:var(--card);border:1px solid var(--line)}
+.tuile.vert{background:var(--goodbg);border-color:transparent}.tuile.rouge{background:var(--badbg);border-color:transparent}
+.tuile .l{font-size:13px;color:var(--muted)}
+.tuile .v{font:700 clamp(22px,2.4vw,28px)/1.2 "Space Grotesk",Inter,sans-serif;margin-top:4px;white-space:nowrap}
+.tuile.vert .v{color:var(--good)}.tuile.rouge .v{color:var(--bad)}
+.tuile .s{font-size:13px;color:var(--muted);margin-top:2px}
+.g3{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
+.g3>.col{display:grid;gap:14px;align-content:start}
+.g3 details,.g3 .card{margin-bottom:0}
+.titre-section{display:flex;justify-content:space-between;align-items:baseline;margin:6px 0 10px}
+.titre-section h2{margin:0;text-transform:none}
+@media(max-width:520px){.rapides{grid-template-columns:repeat(2,1fr)}}
 /* Ordinateur : on utilise toute la largeur, les cartes se rangent en colonnes */
 .onglets .wrap{max-width:760px}
 @media(min-width:1000px){
-  #app{columns:2;column-gap:20px}
+  #app:not(.v-accueil){columns:2;column-gap:20px}
   #app>*{break-inside:avoid}
   #app>.voyant,#app>.notice,#app>.moisnav,#app>h2,#app>p,#app>.tip{column-span:all}
   .big{font-size:34px}
 }
-@media(min-width:1500px){#app{columns:3}}
+@media(min-width:1500px){#app:not(.v-accueil){columns:3}}
 @media(max-width:420px){.big{font-size:26px}.voyant .titre{font-size:21px}}
 </style>
 
@@ -311,6 +340,17 @@ function prevision(){
   const niveau = min.s>=0? "vert" : min.s>=-aut? "orange" : "rouge";
   return {b,soldeAuj,pts,min,fin:s,est,aut,agios,frais:Math.min(pl,commissions*pu),parJour,manque,niveau,dateSaisie:b.date};
 }
+// Tous les mouvements du mois entier (prévus + notés), pour les tuiles de l'accueil
+function chiffresDuMois(mois){
+  const n=joursDans(mois), r={entrees:0,prelev:0,credits:0,livrets:0,depenses:0,clopes:0};
+  for(let d=1; d<=n; d++) for(const o of prevusLe(parse(mois+"-"+String(d).padStart(2,"0")))){
+    if(o.montant>0) r.entrees+=o.montant; else if(o.type==="Crédit") r.credits-=o.montant; else { r.prelev-=o.montant; if(o.type==="Livret A") r.livrets-=o.montant; } }
+  const dm=depMois(mois); r.depenses=somme(dm); r.clopes=somme(dm.filter(d=>d.categorie==="Clopes"));
+  // Versements livrets faits à la main (le virement prévu n'est alors plus compté)
+  const vm=somme(D.versements.filter(v=>(v.date||"").slice(0,7)===mois)); r.prelev+=vm; r.livrets+=vm;
+  r.reste=r.entrees-r.prelev-r.credits-r.depenses; return r;
+}
+async function ajouterPaquet(){ const prix=prixPaquet(); if(await ajouter("depenses",{date:aujIso,categorie:"Clopes",libelle:"Paquet de clopes",qui:"commun",montant:prix})){ message=`+1 paquet (${eur(prix)}) noté.`; render(true);} }
 // Le salaire principal (le plus gros revenu daté) sert de repère « jour de paie »
 function jourDePaie(){ const r=D.revenus.filter(r=>num(r.jour)>=1 && r.frequence!=="annuel").sort((a,b)=>num(b.montant)-num(a.montant))[0]; return r? Math.round(num(r.jour)) : null; }
 // Prélèvements qui tombent quand le compte est en négatif, avant la paie : à décaler
@@ -327,43 +367,70 @@ let onglet="accueil", moisDep=null, filtreCat=null;
 const VUES = {
 
 accueil(){
-  const out=[], p=prevision();
+  const out=[], p=prevision(), mois=moisCourant(), [y,m]=mois.split("-").map(Number), M=chiffresDuMois(mois);
   if(!D.revenus.length && !D.charges.length && !D.credits.length) out.push(card(h("h2",null,"Bienvenue 👋 On commence ?"),
     h("p",null,"Prenez 15 minutes à deux avec vos relevés. Tout se règle dans « Nos comptes », en bas de cette page."),
     h("ol",null,h("li",null,"Ce qui rentre : salaires et aides, avec le jour où ils arrivent."),
       h("li",null,"Les prélèvements et les crédits, avec leur jour."),
-      h("li",null,"Onglet Banque : le solde affiché par votre banque et votre découvert autorisé."),
-      h("li",null,"Ensuite : chaque dépense avec le gros bouton + en bas."))));
-  if(!p){
-    out.push(h("div",{class:"voyant gris"},h("div",{class:"titre"},"Est-ce que ça passe ce mois-ci ?"),
-      h("div",{class:"sous"},"Pour le savoir, tapez le solde affiché par votre banque aujourd'hui."),formSolde()));
-  } else {
-    const titre = p.niveau==="vert"? "Ça passe : le compte reste positif"
-      : p.niveau==="orange"? "Ça passe, mais à découvert"
+      h("li",null,"La carte bleue ci-dessus : le solde affiché par votre banque."),
+      h("li",null,"Ensuite : chaque dépense avec le gros bouton +."))));
+  // 1. La carte du compte + le voyant
+  const majForm=h("div",{hidden:!!p},formSolde());
+  const carte=h("div",{class:"compte"},
+    h("div",{class:"row between"},h("span",{class:"lib"},"Compte commun"),h("span",{class:"lib"},p?"estimé aujourd'hui":"")),
+    p? h("div",{class:"solde"+(p.soldeAuj<0?" neg":"")},eur(p.soldeAuj)) : h("div",{class:"solde",style:"font-size:28px"},"Solde à saisir"),
+    p? h("div",{class:"lib"},`Dernier solde saisi : ${eur(p.b.montant)} le ${dateLisible(p.dateSaisie)}`) : h("div",{class:"lib"},"Tapez le solde affiché par votre appli bancaire."),
+    p&&p.aut? jaugeDecouvert(p) : null,
+    p&&!lectureSeule? h("div",{class:"row",style:"margin-top:auto;padding-top:8px"},h("button",{class:"btn small",onclick(){ majForm.hidden=!majForm.hidden; }},"Mettre à jour le solde"),h("button",{class:"btn ghost small",onclick(){ aller("banque"); }},"Voir le compte")) : null,
+    majForm);
+  let voyant;
+  if(!p) voyant=h("div",{class:"voyant gris"},h("div",{class:"titre"},"Est-ce que ça passe ce mois-ci ?"),h("div",{class:"sous"},"Saisissez le solde de la banque dans la carte bleue : la réponse s'affichera ici."));
+  else {
+    const titre = p.niveau==="vert"? "Ça passe : le compte reste positif" : p.niveau==="orange"? "Ça passe, mais à découvert"
       : p.aut? `Ça ne passe pas : on dépasse de ${eur0(-p.min.s-p.aut)}` : "Le compte va être à découvert";
-    const sous = p.niveau==="vert"? `Au plus bas : ${eur0(p.min.s)} le ${dateLisible(iso(p.min.d))}.`
-      : `Le jour le plus difficile : ${eur0(p.min.s)} le ${jourSemaine(p.min.d)} ${dateLisible(iso(p.min.d))}`+(p.aut?` (découvert autorisé : ${eur0(p.aut)}).`:".");
-    out.push(h("div",{class:"voyant "+p.niveau},h("div",{class:"titre"},titre),h("div",{class:"sous"},sous),
-      h("div",{class:"sous small"},"Prévision sur les 30 prochains jours, dépenses courantes comprises.")));
-    const majForm=h("div",{hidden:true},formSolde());
-    out.push(card(h("div",{class:"row between"},h("div",null,h("div",{class:"muted small"},"Sur le compte aujourd'hui (estimé)"),h("div",{class:"big "+(p.soldeAuj<0?"bad":"")},eur(p.soldeAuj))),
-        lectureSeule?null:h("button",{class:"btn ghost small",onclick(){ majForm.hidden=!majForm.hidden; }},"Mettre à jour")),
-      h("div",{class:"muted small"},`D'après le solde de ${eur(p.b.montant)} saisi le ${dateLisible(p.dateSaisie)}, plus ce qui est passé depuis.`),
-      p.aut? jaugeDecouvert(p) : null, majForm));
     const plafond=p.aut?"rester dans le découvert autorisé":"ne pas être à découvert";
-    out.push(card(h("h2",null,"Pour les 30 prochains jours"),
-      p.parJour>=0? h("p",{style:"font-size:17px;margin:0"},"On peut dépenser au maximum ",h("b",{class:"good"},eur0(p.parJour)+" par jour"),` (courses, essence, clopes, tout compris) pour ${plafond}.`)
-        : h("p",{style:"font-size:17px;margin:0"},"Même sans aucune dépense, il manquerait ",h("b",{class:"bad"},eur0(p.manque)),` pour ${plafond}. Le plan est dans l'onglet Banque.`),
-      h("p",{class:"muted small"},`Ces derniers temps vous dépensez environ ${eur0(p.est.v)} par jour (${p.est.src}).`)));
-    const proch=[]; for(const pt of p.pts) for(const o of pt.ops) if(proch.length<4) proch.push([pt.d,o]);
-    out.push(card(h("h2",null,"Prochains mouvements"),
-      proch.length? proch.map(([d,o])=>item(o.libelle,`${jourSemaine(d)} ${dateLisible(iso(d))} · ${o.type}`,signe(o.montant),o.montant>=0?"good":"")) : h("p",{class:"muted"},"Rien de prévu."),
-      h("button",{class:"lien",onclick(){ aller("banque"); }},"Tout voir dans Banque →")));
+    voyant=h("div",{class:"voyant "+p.niveau},h("div",{class:"titre"},titre),
+      h("div",{class:"sous"},`Le jour le plus difficile : ${eur0(p.min.s)} le ${jourSemaine(p.min.d)} ${dateLisible(iso(p.min.d))}`+(p.aut?` (autorisé : ${eur0(p.aut)})`:"")),
+      h("div",{class:"sous",style:"font-weight:600"},p.parJour>=0? `On peut dépenser au maximum ${eur0(p.parJour)} par jour pour ${plafond}.` : `Même sans aucune dépense, il manquerait ${eur0(p.manque)} pour ${plafond}.`),
+      h("div",{class:"sous small"},"Prévision sur 30 jours, dépenses courantes comprises."));
   }
-  out.push(h("div",{class:"grid2"},carteClopes(true),carteLivretsResume()));
-  const c=conseilDuMoment(p); if(c) out.push(h("div",{class:"tip "+c[0]},h("b",null,"Le conseil du moment : "),c[1]));
-  out.push(h("h2",{style:"margin-top:22px"},"Nos comptes"),h("p",{class:"muted small"},"Ce qu'on règle une fois : salaires, prélèvements, crédits…"));
-  out.push(...nosComptes());
+  out.push(h("div",{class:"hero"},carte,voyant));
+  // 2. Actions rapides
+  const ico=d=>{ const s=document.createElementNS("http://www.w3.org/2000/svg","svg"); s.setAttribute("viewBox","0 0 24 24"); const pa=document.createElementNS("http://www.w3.org/2000/svg","path"); pa.setAttribute("d",d); s.append(pa); return s; };
+  if(!lectureSeule) out.push(h("div",{class:"rapides"},
+    h("button",{class:"rapide",onclick(){ ouvrirSaisie(); }},ico("M12 5v14M5 12h14"),"Dépense"),
+    h("button",{class:"rapide",onclick:ajouterPaquet},ico("M3 14h14v4H3zM17 14h4v4h-4M18 10c0-2 2-2 2-4"),"+1 paquet"),
+    h("button",{class:"rapide",onclick(){ aller("epargne"); }},ico("M5 11a7 6 0 0 1 13-2h2v4l-2 1v3h-3v-2h-5v2H7v-3a6 6 0 0 1-2-3z"),"Livrets"),
+    h("button",{class:"rapide",onclick(){ aller("banque"); }},ico("M3 10h18M5 10v8M9 10v8M15 10v8M19 10v8M2 20h20M12 3l9 5H3z"),"Banque")));
+  // 3. Le mois en chiffres (tuiles)
+  out.push(h("div",{class:"titre-section"},h("h2",null,MOIS[m-1].replace(/^./,c=>c.toUpperCase())+" en chiffres"),h("span",{class:"muted small"},"tout le mois")));
+  const tuile=(l,v,s,cl)=>h("div",{class:"tuile "+(cl||"")},h("div",{class:"l"},l),h("div",{class:"v"},v),s?h("div",{class:"s"},s):null);
+  const bl=bilan(mois);
+  const jRest=joursDans(mois)-auj.getDate(), aVenir=Math.round(estimationJour().v*jRest), reste=M.reste-aVenir;
+  const decalage=p && p.niveau!=="vert" && reste>=0;
+  out.push(h("div",{class:"tuiles"},
+    tuile("Ce qui rentre",eur0(M.entrees),"salaires, aides, primes","vert"),
+    tuile("Prélèvements",eur0(M.prelev),M.livrets?`dont livrets des filles ${eur0(M.livrets)}`:"factures, assurances…"),
+    tuile("Crédits",eur0(M.credits),`${pct0(bl.endettement)} des revenus`+(bl.endettement>0.35?" (trop)":""),bl.endettement>0.35?"rouge":""),
+    tuile("Dépenses courantes",eur0(M.depenses+aVenir),`notées ${eur0(M.depenses)}`+(aVenir?` + à venir ≈ ${eur0(aVenir)}`:"")+(M.clopes?` · clopes ${eur0(M.clopes)}`:"")),
+    tuile(reste>=0?"Bilan du mois : il reste":"Bilan du mois : il manque",eur0(Math.abs(reste)),"rentrées moins toutes les sorties du mois",reste>=0?"vert":"rouge")));
+  if(decalage) out.push(h("div",{class:"tip warn",style:"margin-top:-6px;margin-bottom:18px"},"Sur tout le mois, il rentre plus qu'il ne sort. Le découvert vient surtout des dates : des prélèvements tombent avant la paie"+(p.b.montant<0?" et le compte part déjà en négatif":"")+". Décaler ces prélèvements (voir Banque) peut suffire à l'éviter."));
+  // 4. Opérations, clopes, livrets
+  const proch=[]; if(p) for(const pt of p.pts) for(const o of pt.ops) if(proch.length<5) proch.push([pt.d,o]);
+  const dern=D.depenses.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
+  out.push(h("div",{class:"g3"},
+    card(h("h2",null,"À venir"),
+      p? (proch.length? proch.map(([d,o])=>item(o.libelle,`${jourSemaine(d)} ${dateLisible(iso(d))} · ${o.type}`,signe(o.montant),o.montant>=0?"good":"")) : h("p",{class:"muted"},"Rien de prévu."))
+       : h("p",{class:"muted"},"Saisissez le solde du compte pour voir les prochains prélèvements."),
+      h("button",{class:"lien",onclick(){ aller("banque"); }},"Tout voir →")),
+    card(h("h2",null,"Dernières dépenses"),
+      dern.length? dern.map(d=>item(d.libelle||d.categorie,`${dateLisible(d.date)} · ${d.categorie} · ${qui(d.qui)}`,"-"+eur(d.montant),"")) : h("p",{class:"muted"},"Aucune dépense notée. Utilisez le bouton +."),
+      h("button",{class:"lien",onclick(){ aller("depenses"); }},"Toutes les dépenses →")),
+    h("div",{class:"col"},carteClopes(true),carteLivretsResume())));
+  const c=conseilDuMoment(p); if(c) out.push(h("div",{class:"tip "+c[0],style:"margin-block:4px 18px"},h("b",null,"Le conseil du moment : "),c[1]));
+  out.push(h("div",{class:"titre-section"},h("h2",null,"Nos comptes"),h("span",{class:"muted small"},"ce qu'on règle une fois")));
+  const blocs=nosComptes();
+  out.push(h("div",{class:"g3"},h("div",{class:"col"},blocs[0],blocs[3]),h("div",{class:"col"},blocs[1],blocs[4]),h("div",{class:"col"},blocs[2],blocs[5])));
   return out;
 },
 
@@ -532,7 +599,7 @@ function carteClopes(compact, mois){
   const mois3=[1,2,3].map(i=>clopes(depMois(moisDecal(moisCourant(),-i)))).filter(v=>v>0);
   const ceCourant=clopes(depMois(moisCourant()));
   const parMois=mois3.length? somme(mois3,v=>v)/mois3.length : (auj.getDate()>=3? ceCourant/auj.getDate()*30 : ceCourant);
-  const plus1=lectureSeule?null:h("button",{class:"btn small",onclick:async()=>{ if(await ajouter("depenses",{date:aujIso,categorie:"Clopes",libelle:"Paquet de clopes",qui:"commun",montant:prix})){ message=`+1 paquet (${eur(prix)}) noté.`; render(true);} }},"+1 paquet");
+  const plus1=lectureSeule?null:h("button",{class:"btn small",onclick:ajouterPaquet},"+1 paquet");
   if(compact) return card(h("div",{class:"row between"},h("h2",{style:"margin:0"},"Clopes ce mois-ci"),plus1),
     h("div",{class:"big",style:"margin-top:6px"},eur0(ce)),h("div",{class:"muted small"},`≈ ${Math.round(ce/prix)} paquet(s) · mois dernier : ${eur0(prec)}`));
   const nbF=D.livrets.length;
@@ -828,7 +895,7 @@ function render(force){
   document.querySelector('#tabs [data-t="plus"]').hidden=lectureSeule;
   const contenu=[VUES[onglet]()].flat(3).filter(Boolean);
   if(message) contenu.unshift(h("div",{class:"notice"},message));
-  app.replaceChildren(...contenu); message="";
+  app.className="wrap v-"+onglet; app.replaceChildren(...contenu); message="";
 }
 app.addEventListener("focusout",()=>{ if(enAttente) setTimeout(()=>{ if(enAttente) render(); },200); });
 document.getElementById("tabs").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; if(b.dataset.t==="plus") ouvrirSaisie(); else aller(b.dataset.t); };
