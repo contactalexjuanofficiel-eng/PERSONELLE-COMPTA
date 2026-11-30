@@ -637,7 +637,22 @@ function bloc(cle, titre, total, ...contenu){
 }
 
 // ================= Calculs =================
-const creditActif = (c,mois) => !c.dateFin || c.dateFin>=mois;
+// Fin d'un crédit : la date saisie, sinon estimée avec le reste à rembourser, la mensualité et le taux.
+// Le calcul part du jour où le reste à rembourser a été saisi (capitalLe, ou la création de la ligne).
+function finCredit(c){
+  if(c.dateFin) return {fin:c.dateFin,estime:false};
+  const K=num(c.capitalRestant), M=num(c.mensualite), r=num(c.taux)/1200;
+  if(!(K>0&&M>0)) return null;
+  let n; if(r>0){ if(M<=K*r) return {fin:null,jamais:true}; n=Math.ceil(-Math.log(1-K*r/M)/Math.log(1+r)); } else n=Math.ceil(K/M);
+  const t=c.capitalLe? parse(c.capitalLe) : new Date(creeLe(c)||Date.now()), j=num(c.jour)||1;
+  const premier=new Date(t.getFullYear(),t.getMonth()+(t.getDate()<j?0:1),1,12);
+  const fin=new Date(premier.getFullYear(),premier.getMonth()+n-1,1,12);
+  // Reste à rembourser aujourd'hui (après les mensualités déjà passées)
+  let k=(auj.getFullYear()-premier.getFullYear())*12+(auj.getMonth()-premier.getMonth())+(auj.getDate()>=j?1:0); k=Math.max(0,Math.min(n,k));
+  const resteAuj=r>0? K*Math.pow(1+r,k)-M*(Math.pow(1+r,k)-1)/r : K-M*k;
+  return {fin:iso(fin).slice(0,7),estime:true,n,k,resteAuj:Math.max(0,resteAuj)};
+}
+const creditActif = (c,mois) => { const f=finCredit(c); return !f || !f.fin || f.fin>=mois; };
 const tombe = (x,m) => { const p=PAS[x.frequence]||1; return p===1 || (((m-(x.mois||1))%p)+p)%p===0; };
 function moisRestants(fin){ if(!fin) return null; const [y,m]=fin.split("-").map(Number); return Math.max(0,(y-auj.getFullYear())*12+(m-1-auj.getMonth())+1); }
 const depMois = (mois,jourMax=31) => D.depenses.filter(d=>(d.date||"").slice(0,7)===mois && +d.date.slice(8,10)<=jourMax);
@@ -1283,12 +1298,16 @@ function nosComptes(){
     sec("credits","Les crédits",eur0(b.credits)+"/mois",
       h("p",{class:"small"},"Les crédits prennent ",h("b",{class:b.endettement>0.35?"bad":""},pct0(b.endettement))," de nos revenus (les banques conseillent 35 % maximum)"+(isFinite(b.endettementHorsAides)&&Math.abs(b.endettementHorsAides-b.endettement)>0.005?`, ${pct0(b.endettementHorsAides)} sans compter les aides`:"")+"."),
       h("p",{class:"muted small"},"Classés du plus cher au moins cher : c'est l'ordre pour rembourser en avance."),
-      credTri.map(c=>{ const mr=moisRestants(c.dateFin); return item(c.libelle+(c.type==="Renouvelable"?" (le plus cher)":""),
-        `${c.type} · ${nomCompte(compteDe(c))} · ${jr(c)} · ${c.taux?String(c.taux).replace(".",",")+" %":"taux ?"} · ${mr==null?"fin ?":`encore ${mr} mois`} · ${eur0(c.capitalRestant)} restants`,eur(c.mensualite),"",actions("credits",c)); }),
+      credTri.map(c=>{ const f=finCredit(c), mr=f&&f.fin?(f.estime? f.n-f.k : moisRestants(f.fin)):null, nomFin=f&&f.fin?`${MOIS[+f.fin.slice(5)-1]} ${f.fin.slice(0,4)}`:"";
+        const finT= !f? "fin ? (indiquez le reste à rembourser)" : f.jamais? "la mensualité ne couvre pas les intérêts !" : mr===0? "terminé" : `fin ${f.estime?"≈ ":""}${nomFin} (encore ${mr} mensualité${mr>1?"s":""})`;
+        const reste= f&&f.estime? `≈ ${eur0(f.resteAuj)} restants aujourd'hui` : (num(c.capitalRestant)?`${eur0(c.capitalRestant)} restants`:"");
+        return item(c.libelle+(c.type==="Renouvelable"?" (le plus cher)":""),
+        [c.type,nomCompte(compteDe(c)),jr(c),c.taux?String(c.taux).replace(".",",")+" %":"sans intérêts",finT,reste].filter(Boolean).join(" · "),eur(c.mensualite),mr===0?"muted":"",actions("credits",c)); }),
+      h("p",{class:"muted small"},"Astuce : avec le reste à rembourser et la mensualité, la date de fin est calculée toute seule (≈). Si vous connaissez la vraie date, mettez-la dans « Dernière échéance »."),
       formAjout([champ("Nom",inp("libelle","text",{required:true,placeholder:"Prêt maison"})),champ("Type",sel("type",["Immobilier","Auto","Consommation","Renouvelable","Travaux","Autre"])),champ("Payé par",sel("qui",qOpts(),"commun")),
         champ("Mensualité (€)",inp("mensualite","number",{required:true})),champ("Jour",inp("jour","number",{min:1,max:31,step:1,style:"width:80px"})),
-        champ("Reste à rembourser (€)",inp("capitalRestant","number")),champ("Taux (%)",inp("taux","number")),champ("Dernière échéance",inp("dateFin","month",{placeholder:"AAAA-MM"}))],
-        v=>ajouter("credits",{libelle:v.libelle.trim(),type:v.type,qui:v.qui,mensualite:num(v.mensualite),jour:Math.round(num(v.jour)),capitalRestant:num(v.capitalRestant),taux:num(v.taux),dateFin:v.dateFin||""}))),
+        champ("Reste à rembourser (€)",inp("capitalRestant","number")),champ("Taux (%)",inp("taux","number")),champ("Dernière échéance (facultatif)",inp("dateFin","month",{placeholder:"AAAA-MM"}))],
+        v=>ajouter("credits",{libelle:v.libelle.trim(),type:v.type,qui:v.qui,mensualite:num(v.mensualite),jour:Math.round(num(v.jour)),capitalRestant:num(v.capitalRestant),capitalLe:aujIso,taux:num(v.taux),dateFin:v.dateFin||""}))),
     sec("virements","Les virements entre nos comptes",D.virements.length?D.virements.length+" par mois":null,
       h("p",{class:"muted small"},"Par exemple : chaque mois, Alexis vire une somme sur le compte joint. C'est ce qui remplit le compte joint dans la prévision."),
       D.virements.map(v=>item(v.libelle||`${nomCompte(v.de)} → ${nomCompte(v.vers)}`,`${v.libelle?nomCompte(v.de)+" → "+nomCompte(v.vers)+" · ":""}chaque mois · ${jr(v)}`,eur(v.montant),"",actions("virements",v))),
@@ -1352,8 +1371,8 @@ function resultatSimu(){
   const mois=moisCourant(), b=bilan(mois);
   const gain=somme(D.charges.filter(c=>SIM.retire[c.id]),mensuel)+num(SIM.eco);
   const choisis=D.credits.filter(c=>SIM.rachat[c.id]&&creditActif(c,mois));
-  const ancM=somme(choisis,c=>num(c.mensualite)), K=somme(choisis,c=>num(c.capitalRestant));
-  const ancCout=somme(choisis,c=>{ const mr=moisRestants(c.dateFin); return mr==null?0:mr*num(c.mensualite); });
+  const ancM=somme(choisis,c=>num(c.mensualite)), K=somme(choisis,c=>{ const f=finCredit(c); return f&&f.estime? f.resteAuj : num(c.capitalRestant); });
+  const ancCout=somme(choisis,c=>{ const f=finCredit(c), mr=f&&f.fin?moisRestants(f.fin):null; return mr==null?0:mr*num(c.mensualite); });
   let nouvM=0; const notes=[];
   if(choisis.length){
     if(SIM.mode==="solde") notes.push(h("div",{class:"tip warn"},`Il faudrait ${eur0(K)} pour les rembourser (plus d'éventuels frais de remboursement anticipé).`));
@@ -1433,7 +1452,7 @@ const SCHEMAS={
   revenus:[["libelle","Libellé","text"],["qui","Arrive sur","qui"],["frequence","Fréquence","freq"],["jour","Jour d'arrivée","jour"],["mois","Mois (si pas chaque mois)","mois"],["montant","Montant (€)","num"],["fin","Jusqu'au (facultatif)","month"]],
   ponctuels:[["date","Date","date"],["libelle","Libellé","text"],["montant","Montant (€)","num"]],
   charges:[["libelle","Libellé","text"],["categorie","Catégorie","catCharge"],["qui","Payé par","qui"],["frequence","Fréquence","freq"],["jour","Jour du prélèvement","jour"],["mois","Mois (si pas chaque mois)","mois"],["montant","Montant (€)","num"],["fin","Jusqu'au (facultatif)","month"]],
-  credits:[["libelle","Nom","text"],["type","Type","typeCredit"],["qui","Payé par","qui"],["mensualite","Mensualité (€)","num"],["jour","Jour du prélèvement","jour"],["capitalRestant","Reste à rembourser (€)","num"],["taux","Taux (%)","num"],["dateFin","Dernière échéance","month"]],
+  credits:[["libelle","Nom","text"],["type","Type","typeCredit"],["qui","Payé par","qui"],["mensualite","Mensualité (€)","num"],["jour","Jour du prélèvement","jour"],["capitalRestant","Reste à rembourser (€)","num"],["taux","Taux (%)","num"],["dateFin","Dernière échéance (facultatif)","month"]],
   depenses:[["date","Date","date"],["categorie","Catégorie","catDep"],["libelle","Libellé","text"],["qui","Payé avec","qui"],["montant","Montant (€)","num"]],
   virements:[["libelle","Libellé (facultatif)","text"],["de","Depuis","compte"],["vers","Vers","compte"],["montant","Montant (€)","num"],["jour","Jour du virement","jour"]],
   regulieres:[["libelle","Libellé","text"],["categorie","Catégorie","catDep"],["qui","Payé avec","qui"],["montant","Montant (€)","num"],["frequence","Ça revient","freqDep"],["depuis","À partir du","date"],["fin","Jusqu'au (facultatif)","month"]],
@@ -1468,6 +1487,7 @@ function ouvrirEdition(liste,x){
       else if(type==="jour"){ const j=Math.round(num(val)); patch[cle]=j>=1&&j<=31?j:0; }
       else if(type==="mois") patch[cle]=+val||1;
       else patch[cle]=String(val).trim(); }
+    if(liste==="credits" && num(patch.capitalRestant)!==num(x.capitalRestant)) patch.capitalLe=aujIso;
     fermer(); message="Modification enregistrée."; await modifier(liste,x.id,patch); render(true); };
   const voile=h("div",{class:"voile"},h("div",{class:"feuille"},h("div",{class:"row between"},h("h2",{style:"margin:0"},TITRES[liste]),h("button",{type:"button",class:"del",onclick:fermer},"Annuler")),f));
   voile.onclick=e=>{ if(e.target===voile) fermer(); };
