@@ -353,10 +353,12 @@ function prevusLe(dt,c){
   return out;
 }
 // Ce qui a vraiment été noté un jour donné (dépenses, versements sur les livrets)
-function notesLe(ds,c){
+// Heure de création d'une ligne (les identifiants commencent par l'heure)
+const creeLe = x => { const t=parseInt(String(x.id||"").slice(0,-5),36); return isFinite(t)? t : 0; };
+function notesLe(ds,c,filtre=()=>true){
   const out=[];
-  for(const d of D.depenses) if(d.date===ds && (!c||compteDe(d)===c)) out.push({libelle:d.libelle||d.categorie,montant:-num(d.montant),type:d.categorie,compte:compteDe(d)});
-  for(const v of D.versements) if(v.date===ds && (!c||(v.compte||"commun")===c)){ const l=D.livrets.find(l=>l.id===v.livretId); out.push({libelle:(num(v.montant)>=0?"Versement livret A de ":"Retrait livret A de ")+(l?l.prenom:"?"),montant:-num(v.montant),type:"Livret A",compte:v.compte||"commun"}); }
+  for(const d of D.depenses) if(d.date===ds && (!c||compteDe(d)===c) && filtre(d)) out.push({libelle:d.libelle||d.categorie,montant:-num(d.montant),type:d.categorie,compte:compteDe(d)});
+  for(const v of D.versements) if(v.date===ds && (!c||(v.compte||"commun")===c) && filtre(v)){ const l=D.livrets.find(l=>l.id===v.livretId); out.push({libelle:(num(v.montant)>=0?"Versement livret A de ":"Retrait livret A de ")+(l?l.prenom:"?"),montant:-num(v.montant),type:"Livret A",compte:v.compte||"commun"}); }
   return out;
 }
 // Dépenses de la vie courante estimées par jour, pour un compte (courses, essence, clopes…)
@@ -378,12 +380,14 @@ function prevision(c="commun"){
   majDate();
   let d0=parse(b.date); if(d0>auj) d0=new Date(auj);
   let s=num(b.montant);
+  // Le jour du solde : on retire ce qui a été noté APRÈS la saisie du solde
+  if(b.at && b.date<=aujIso) for(const o of notesLe(b.date,c,x=>creeLe(x)>b.at)) s+=o.montant;
   for(let d=plusJours(d0,1); iso(d)<=aujIso; d=plusJours(d,1)) for(const o of [...prevusLe(d,c),...notesLe(iso(d),c)]) s+=o.montant;
   const soldeAuj=s, est=estimationJour(c), aut=num(b.decouvert);
   const pts=[{d:new Date(auj),s,sSans:s,ops:[]}];
   let min={d:new Date(auj),s}, agios=0, commissions=0, sansVie=s;
   for(let i=1;i<=30;i++){
-    const d=plusJours(auj,i), ops=prevusLe(d,c);
+    const d=plusJours(auj,i), ops=[...prevusLe(d,c),...notesLe(iso(d),c)];
     s-=est.v; for(const o of ops){ s+=o.montant; sansVie+=o.montant; o.apres=s; if(o.montant<0 && s<-aut) commissions++; }
     pts.push({d,s,sSans:sansVie,ops});
     if(s<min.s) min={d,s};
@@ -608,7 +612,7 @@ simple(){
 
 // ----- Petits blocs -----
 function enregistrerSolde(c,montant,date){
-  return ajouter("releves",{compte:c,date,montant}).then(()=>{ message=`Solde du ${nomCompte(c).replace("Compte ","compte ")} enregistré.`; return majConfig({comptes:{[c]:{montant,date}}}); });
+  return ajouter("releves",{compte:c,date,montant}).then(()=>{ message=`Solde du ${nomCompte(c).replace("Compte ","compte ")} enregistré.`; return majConfig({comptes:{[c]:{montant,date,at:Date.now()}}}); });
 }
 function formSolde(c="commun"){
   if(lectureSeule) return null;
