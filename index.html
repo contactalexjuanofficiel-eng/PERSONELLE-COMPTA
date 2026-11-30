@@ -459,7 +459,7 @@ accueil(){
     tuile("Crédits",eur0(F.credits),`${pct0(bl.endettement)} des revenus`+(bl.endettement>0.35?" (trop)":""),bl.endettement>0.35?"rouge":""),
     tuile("Dépenses courantes",eur0(vie),"estimées : courses, essence…"),
     tuile(reste>=0?"Il en reste":"Il en manque",eur0(Math.abs(reste)),"ce qui rentre moins tout ce qui sort",reste>=0?"vert":"rouge")));
-  for(const pr of ps){ const t=pourquoiRouge(pr); if(t) out.push(h("div",{class:"tip warn",style:"margin-top:-6px;margin-bottom:12px"},t)); }
+  for(const pr of ps){ const t=pourquoiRouge(pr); if(t) out.push(t); }
   // 4. Opérations, clopes, livrets
   const proch=prochains(ps,5);
   const dern=D.depenses.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
@@ -568,7 +568,8 @@ simple(){
       : p.aut? `Attention : ${quand(p.premier.d)}, ${nom} dépassera la limite de la banque.` : `Attention : ${quand(p.premier.d)}, ${nom} passera dans le rouge.`;
     out.push(h("div",{class:"etat-mois "+p.niveau},h("div",{class:"phrase"},phrase),
       p.niveau!=="vert"? h("div",{class:"sous"},`Au plus bas : ${eur0(p.min.s)}, ${quand(p.min.d)}.`) : null,
-      p.sansJour? h("div",{class:"sous small"},`${p.sansJour} prélèvement(s) n'ont pas de jour : ils sont tous comptés le 1er du mois. Il faut indiquer leur vrai jour (Tout voir → Gérer).`) : null));
+      ps.some(x=>x.sansJour)? h("div",{class:"sous small"},"Des prélèvements n'ont pas de jour : ils sont tous comptés le 1er du mois, ce qui fausse le calcul.") : null,
+      lectureSeule?null:ps.filter(x=>x.sansJour).map(x=>h("button",{class:"btn small",style:"margin:8px 8px 0 0;background:#fff;color:#10131c;border-color:#fff",onclick(){ ouvrirJours(x.c); }},`Indiquer les jours (${nomCompte(x.c)})`))));
     // 2. Nos trois comptes
     out.push(card(h("h2",null,"Nos comptes aujourd'hui"),COMPTES.map(c=>{ const pc=ps.find(x=>x.c===c);
       return h("div",{class:"ligne"},h("span",null,nomCompte(c),h("br"),h("small",{class:pc?(pc.niveau==="vert"?"good":pc.niveau==="orange"?"warn":"bad"):"muted"},etatCourt(pc))),h("b",{class:pc&&pc.soldeAuj<0?"bad":""},pc?eur0(pc.soldeAuj):"?")); })));
@@ -648,9 +649,36 @@ function pourquoiRouge(p){
   const qq=d=>`le ${d.getDate()} ${MOIS[d.getMonth()]}`, nom=nomCompte(p.c).replace("Compte","le compte");
   let t=`Pourquoi du rouge ? ${nom.replace(/^l/,"L")} descend à ${eur0(p.min.s)} ${qq(p.min.d)}`;
   t+= p.retour? `, puis remonte ${qq(p.retour.d)}${p.retour.par?" avec « "+p.retour.par+" »":""}. Ce n'est donc que quelques jours, mais ça coûte des frais.` : ", et ne remonte pas dans les 30 jours.";
-  if(p.sansJour) t+=` ${p.sansJour} prélèvement(s) n'ont pas de jour : l'outil les compte tous le 1er du mois, ce qui fait plonger le compte ce jour-là. Indiquez leur vrai jour (Gérer → Les prélèvements / Les crédits).`;
-  else if(aDecaler(p).length) t+=" Des prélèvements tombent avant la paie : les décaler juste après peut suffire (voir Banque).";
-  return t;
+  const boutons=[];
+  if(p.sansJour){ t+=` ${p.sansJour} prélèvement(s) n'ont pas de jour : l'outil les compte tous le 1er du mois, ce qui fait plonger le compte ce jour-là.`;
+    if(!lectureSeule) boutons.push(h("button",{class:"btn small",onclick(){ ouvrirJours(p.c); }},"Indiquer les jours manquants")); }
+  const recoit=D.revenus.some(r=>compteDe(r)===p.c) || D.virements.some(v=>v.vers===p.c);
+  if(!p.retour && p.c==="commun" && !D.virements.some(v=>v.vers==="commun")){ t+=" Aucun virement de vos comptes vers le compte joint n'est enregistré : pour l'outil, il paie tout sans rien recevoir.";
+    boutons.push(h("button",{class:"btn small",onclick(){ onglet="gerer"; sousPage="repart"; render(true); window.scrollTo(0,0); }},"Créer les virements vers le joint")); }
+  else if(!p.retour && !recoit) t+=" Aucun salaire ni virement n'arrive sur ce compte : indiquez sur quel compte arrive chaque salaire (Gérer → Ce qui rentre).";
+  if(!p.sansJour && aDecaler(p).length){ t+=" Des prélèvements tombent avant la paie : les décaler juste après peut suffire.";
+    boutons.push(h("button",{class:"btn ghost small",onclick(){ compteSel=p.c; aller("banque"); }},"Voir quoi décaler")); }
+  return h("div",{class:"tip warn",style:"margin-top:-6px;margin-bottom:12px"},h("div",null,t),boutons.length?h("div",{class:"row",style:"margin-top:8px"},boutons):null);
+}
+// Fenêtre pour donner un jour aux prélèvements et crédits qui n'en ont pas
+function ouvrirJours(c){
+  const fermer=()=>saisie.replaceChildren();
+  const lignes=[...D.charges.map(x=>["charges",x,num(x.montant)]),...D.credits.map(x=>["credits",x,num(x.mensualite)])]
+    .filter(([,x])=>compteDe(x)===c && !(num(x.jour)>=1));
+  const champs=lignes.map(([liste,x,mt])=>{ const i=h("input",{type:"number",min:"1",max:"31",step:"1",inputmode:"numeric",placeholder:"jour",style:"width:90px;font-size:18px;text-align:center","aria-label":"Jour de "+x.libelle});
+    return {liste,x,i,el:h("div",{class:"item"},h("div",null,h("div",{class:"t"},x.libelle),h("div",{class:"m"},`${eur(mt)} · ${liste==="credits"?"crédit":"prélèvement"}`)),i)}; });
+  const f=h("form",null,
+    h("p",{class:"muted small",style:"margin:0"},"Regardez votre relevé ou l'appli de la banque : quel jour du mois part chaque prélèvement ? Laissez vide si vous ne savez pas encore."),
+    champs.map(x=>x.el),
+    h("button",{class:"btn",type:"submit",style:"width:100%;min-height:52px;font-size:17px"},"Enregistrer les jours"));
+  f.onsubmit=async ev=>{ ev.preventDefault(); let n=0;
+    for(const x of champs){ const j=Math.round(num(x.i.value)); if(j>=1&&j<=31){ await modifier(x.liste,x.x.id,{jour:j}); n++; } }
+    fermer(); message=n?`${n} jour(s) enregistré(s). La prévision est recalculée.`:"Aucun jour saisi."; render(true); };
+  const voile=h("div",{class:"voile"},h("div",{class:"feuille"},
+    h("div",{class:"row between"},h("h2",{style:"margin:0"},"Jours de prélèvement · "+nomCompte(c)),h("button",{type:"button",class:"del",onclick:fermer},"Fermer")),
+    lignes.length? f : h("p",null,"Tous les prélèvements de ce compte ont déjà un jour.")));
+  voile.onclick=e=>{ if(e.target===voile) fermer(); };
+  saisie.replaceChildren(voile); setTimeout(()=>{ const i=champs[0]&&champs[0].i; if(i) i.focus(); },50);
 }
 // Prochains mouvements de plusieurs comptes, triés par date
 function prochains(ps,n){
