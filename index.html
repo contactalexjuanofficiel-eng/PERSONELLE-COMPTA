@@ -75,6 +75,10 @@ details>summary .tot{margin-left:auto;font:600 15px Inter,sans-serif;color:var(-
 details>.in{padding:0 16px 16px}
 .fig{position:relative;height:240px;margin-block:8px}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig{touch-action:pan-y;cursor:crosshair}
+.bulle{position:absolute;z-index:2;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:13px;box-shadow:0 6px 18px rgba(0,0,0,.25);min-width:170px;max-width:260px}
+.bulle-solde{font:700 22px "Space Grotesk",Inter,sans-serif;margin-block:2px 4px}
+.bulle-op{display:flex;justify-content:space-between;gap:10px}.bulle-op span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bulle-op b{white-space:nowrap}
 .fig text{font:12px Inter,sans-serif;fill:var(--muted);paint-order:stroke;stroke:var(--card);stroke-width:4px}
 .puces{display:flex;flex-wrap:wrap;gap:6px;margin-block:8px}
 .puce{border:1px solid var(--line);background:var(--zone);color:var(--ink);border-radius:20px;padding:7px 12px;font:600 14px Inter,sans-serif;cursor:pointer;min-height:38px}
@@ -762,7 +766,29 @@ function courbe(box,p){
       <path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>
       <circle cx="${mx}" cy="${my}" r="5" fill="${p.min.s<0?"var(--bad)":"var(--accent)"}"/>
       <text x="${droite?mx-9:mx+9}" y="${my+(my>H-50?-10:16)}" text-anchor="${droite?"end":"start"}" style="fill:var(--ink);font-weight:600">${eur0(p.min.s)} le ${dateLisible(iso(p.min.d))}</text>
-      ${tx}</svg>`;
+      ${tx}
+      <line class="curseur" x1="0" x2="0" y1="${T}" y2="${H-Bm}" stroke="var(--muted)" stroke-dasharray="3 3" visibility="hidden"/>
+      <circle class="curseur" r="6" fill="var(--card)" stroke="var(--accent)" stroke-width="3" visibility="hidden"/></svg>`;
+    // Bulle au survol (souris) ou au toucher (téléphone) : solde prévu ce jour-là
+    const bulle=h("div",{class:"bulle",hidden:true}); box.append(bulle);
+    const ligne=box.querySelector("line.curseur"), rond=box.querySelector("circle.curseur");
+    const montrer=e=>{
+      const r=box.getBoundingClientRect(), px=e.clientX-r.left;
+      const i=Math.max(0,Math.min(n,Math.round((px-L)/(W-L-R)*n))), pt=p.pts[i], cx=x(i), cy=y(pt.s);
+      ligne.setAttribute("x1",cx); ligne.setAttribute("x2",cx); ligne.setAttribute("visibility","visible");
+      rond.setAttribute("cx",cx); rond.setAttribute("cy",cy); rond.setAttribute("visibility","visible");
+      const ops=pt.ops.slice(0,4);
+      bulle.replaceChildren(...[
+        h("div",{class:"muted"},i===0?"Aujourd'hui":`${jourSemaine(pt.d)} ${pt.d.getDate()} ${MOISC[pt.d.getMonth()]}`),
+        h("div",{class:"bulle-solde "+(pt.s<0?"bad":"good")},eur0(pt.s)),
+        ops.map(o=>h("div",{class:"bulle-op"},h("span",null,o.libelle),h("b",null,signe(o.montant)))),
+        pt.ops.length>4? h("div",{class:"muted"},`+ ${pt.ops.length-4} autre(s)`) : null].flat().filter(Boolean));
+      bulle.hidden=false;
+      const bw=bulle.offsetWidth; bulle.style.left=Math.max(0,Math.min(W-bw,cx-bw/2))+"px";
+      bulle.style.top=(cy<H/2? Math.min(H-bulle.offsetHeight, cy+14) : Math.max(0, cy-bulle.offsetHeight-14))+"px";
+    };
+    const cacher=()=>{ bulle.hidden=true; ligne.setAttribute("visibility","hidden"); rond.setAttribute("visibility","hidden"); };
+    box.onpointermove=montrer; box.onpointerdown=montrer; box.onpointerleave=cacher;
   };
   obsCourbe=new ResizeObserver(dessiner); obsCourbe.observe(box);
 }
