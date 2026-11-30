@@ -1,4 +1,9 @@
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://xbeiurguwhemeuahmyrl.supabase.co; img-src data: blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<link rel="icon" href="data:,">
+<meta name="theme-color" content="#1240e0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nos sous">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
 <title>Nos sous</title>
@@ -164,6 +169,119 @@ details>.in{padding:0 16px 16px}
 }
 @media(min-width:1500px){#app:not(.v-accueil):not(.v-gerer){columns:3}}
 @media(max-width:420px){.big{font-size:26px}.voyant .titre{font-size:21px}}
+/* Nos sous — animations sobres. À coller à la fin du <style> de index.html (ou en fichier lié).
+   Principe : durées courtes (150–450 ms), une seule courbe de sortie, rien qui clignote.
+   Tout est coupé sous prefers-reduced-motion (bloc en bas de fichier). */
+:root{
+  --ns-sortie:cubic-bezier(.22,1,.36,1);   /* easeOutQuint : démarre vite, se pose en douceur */
+  --ns-rapide:160ms;
+  --ns-normal:320ms;
+}
+
+/* 1. APPARITION EN CASCADE ------------------------------------------------------------
+   Classe à poser : .ns-entree sur chaque élément (.card, .compte, .tuile…),
+   avec style="--i:0", "--i:1", … pour l'ordre (le délai = --i × 50 ms, plafonné à 8 éléments).
+   Ex. en JS : h("div",{class:"tuile ns-entree",style:`--i:${k}`}, …)
+   Ne la poser qu'au premier rendu d'un écran, pas à chaque mise à jour, sinon tout « clignote ». */
+@keyframes ns-entree{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.ns-entree{animation:ns-entree 420ms var(--ns-sortie) both;animation-delay:calc(min(var(--i,0),8) * 50ms)}
+
+/* 2. COMPTEUR DE CHIFFRES : voir animations.js (animerNombre). Ajoutez juste
+   font-variant-numeric pour que les chiffres ne « dansent » pas pendant le défilement. */
+.compte .solde,.tuile .v,.big,.ns-nombre{font-variant-numeric:tabular-nums}
+
+/* 3. PULSATION DOUCE DU VOYANT ROUGE ------------------------------------------------
+   Aucune classe à poser : vise .voyant.rouge et .etat-mois.rouge existants.
+   Un halo qui respire toutes les 2,4 s, sans bouger le texte (lisible pour tout le monde). */
+@keyframes ns-halo{0%,100%{box-shadow:0 0 0 0 rgba(179,38,30,.0)}50%{box-shadow:0 0 0 8px rgba(179,38,30,.18)}}
+.voyant.rouge,.etat-mois.rouge{animation:ns-halo 2.4s ease-in-out infinite}
+
+/* 4. EFFET D'APPUI ----------------------------------------------------------------
+   Aucune classe à poser : .btn, boutons des onglets, tuiles cliquables (.ns-appui si besoin ailleurs). */
+.btn,.onglets button,.ns-appui,button.tuile,a.tuile{transition:transform var(--ns-rapide) var(--ns-sortie),background-color var(--ns-rapide),color var(--ns-rapide)}
+.btn:active,.onglets button:active,.ns-appui:active,button.tuile:active,a.tuile:active{transform:scale(.97)}
+.onglets .plus:active span.rond{transform:scale(.94)}
+.onglets .plus span.rond{transition:transform var(--ns-rapide) var(--ns-sortie)}
+/* l'onglet actif : l'icône remonte d'un pixel, discret mais lisible */
+.onglets button svg{transition:transform var(--ns-normal) var(--ns-sortie)}
+.onglets button.on svg{transform:translateY(-1px)}
+
+/* 5. FEUILLE DE SAISIE QUI MONTE DU BAS ------------------------------------------
+   Aucune classe à poser : vise .feuille. Le voile (le parent plein écran) peut prendre .ns-voile.
+   Pour la fermeture : ajouter .ns-sort à la feuille (et au voile), attendre "animationend", puis retirer du DOM. */
+@keyframes ns-monte{from{transform:translateY(100%)}to{transform:none}}
+@keyframes ns-descend{to{transform:translateY(100%)}}
+@keyframes ns-fondu{from{opacity:0}}
+@keyframes ns-fondu-sortie{to{opacity:0}}
+.feuille{animation:ns-monte 360ms var(--ns-sortie) both;will-change:transform}
+.feuille.ns-sort{animation:ns-descend 220ms ease-in both}
+.ns-voile{animation:ns-fondu 240ms ease-out both}
+.ns-voile.ns-sort{animation:ns-fondu-sortie 220ms ease-in both}
+
+/* 6. TOAST DE CONFIRMATION ----------------------------------------------------------
+   Élément à créer : <div class="ns-toast" role="status">Dépense enregistrée</div> ajouté à <body>.
+   Il glisse depuis le haut, reste ~2,6 s, puis repart ; retirez-le sur "animationend" (voir toast() dans animations.js).
+   Variante : .ns-toast.erreur (fond rouge). */
+.ns-toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top,0px));z-index:60;max-width:min(92vw,420px);
+  display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:14px;background:var(--ink);color:var(--bg);
+  font:600 15px/1.3 Inter,sans-serif;box-shadow:0 10px 30px rgba(10,13,24,.25);
+  animation:ns-toast 3s var(--ns-sortie) both}
+.ns-toast svg{flex:none;width:20px;height:20px;color:var(--good)}
+.ns-toast.erreur{background:#b3261e;color:#fff}.ns-toast.erreur svg{color:#fff}
+@keyframes ns-toast{
+  0%{opacity:0;transform:translate(-50%,-140%)}
+  12%{opacity:1;transform:translate(-50%,0)}
+  86%{opacity:1;transform:translate(-50%,0)}
+  100%{opacity:0;transform:translate(-50%,-140%)}}
+
+/* 7. TRACÉ PROGRESSIF DE LA COURBE -------------------------------------------------
+   Classe à poser : .trace sur le <path> de la courbe dans .fig, ET l'attribut pathLength="1"
+   (sinon utilisez tracerCourbe(path) dans animations.js, qui mesure la longueur réelle).
+   Les illustrations toutVaBien et rouge l'ont déjà. */
+@keyframes ns-trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.fig path.trace,svg .trace{stroke-dasharray:1;stroke-dashoffset:0;animation:ns-trace 900ms var(--ns-sortie) both}
+.fig .ns-aire{animation:ns-fondu 600ms 300ms ease-out both}  /* aire sous la courbe : apparaît après le trait */
+
+/* 8. SHIMMER DE CHARGEMENT (état « Connexion… ») ------------------------------------
+   Éléments à créer : des blocs vides de forme finale avec .ns-squelette, ex.
+   <div class="ns-squelette" style="height:200px;border-radius:20px"></div> pour une carte compte,
+   <div class="ns-squelette ligne"></div> pour une ligne de texte. Donnez aria-busy="true" au conteneur. */
+.ns-squelette{position:relative;overflow:hidden;background:var(--zone);border-radius:12px;min-height:14px}
+.ns-squelette.ligne{height:14px;border-radius:7px;margin:8px 0}
+.ns-squelette.ligne.courte{width:55%}
+.ns-squelette::after{content:"";position:absolute;inset:0;transform:translateX(-100%);
+  background:linear-gradient(90deg,transparent,light-dark(rgba(255,255,255,.75),rgba(255,255,255,.07)),transparent);
+  animation:ns-shimmer 1.4s ease-in-out infinite}
+@keyframes ns-shimmer{to{transform:translateX(100%)}}
+
+/* 9. BARRE DE PROGRESSION QUI SE REMPLIT -----------------------------------------
+   Aucune classe à poser : vise .bar>i (la largeur finale reste dans style="width:62%").
+   L'animation part de 0 jusqu'à cette largeur. Pour ne pas rejouer à chaque rendu : .bar.ns-fixe>i. */
+@keyframes ns-remplit{from{width:0}}
+.bar>i{animation:ns-remplit 700ms var(--ns-sortie) both;border-radius:inherit}
+.bar.ns-fixe>i{animation:none}
+
+/* MOUVEMENT RÉDUIT : on coupe tout (les éléments restent visibles, à leur état final). */
+@media (prefers-reduced-motion: reduce){
+  .ns-entree,.voyant.rouge,.etat-mois.rouge,.feuille,.feuille.ns-sort,.ns-voile,.ns-voile.ns-sort,
+  .fig path.trace,svg .trace,.fig .ns-aire,.bar>i,.ns-squelette::after{animation:none !important}
+  .ns-toast{animation:ns-toast-fixe 3s linear both}   /* pas de glissement, juste afficher / cacher */
+  .btn,.onglets button,.ns-appui,button.tuile,a.tuile,.onglets button svg,.onglets .plus span.rond{transition:none}
+  .btn:active,.onglets button:active,.ns-appui:active,button.tuile:active,a.tuile:active,.onglets .plus:active span.rond,.onglets button.on svg{transform:none}
+}
+@keyframes ns-toast-fixe{0%,95%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,0)}}
+
+/* Intégration du kit graphique */
+.illus{display:block;margin:0 auto 6px;max-width:240px}
+.illus svg{display:block;width:100%;height:auto}
+.logo{display:inline-flex;width:34px;height:34px;vertical-align:middle;margin-right:8px;background:#fff;border-radius:10px;padding:3px}
+.logo svg{width:100%;height:100%}
+header h1{display:flex;align-items:center}
+.onglets .plus span.rond svg{width:28px;height:28px;stroke:#fff;stroke-width:2.2}
+.menu-ico svg{stroke:var(--accent)}
+.vide{text-align:center;padding:8px 0}
+.vide .illus{max-width:180px}
+.btn{color:light-dark(#fff,#0a0d18)}
 </style>
 
 <header><div class="wrap row between">
@@ -183,6 +301,217 @@ details>.in{padding:0 16px 16px}
 <div id="saisie"></div>
 
 <script>
+/* Nos sous — jeu d'icônes 24×24, trait 1.8, même dessin pour toutes.
+   Chaque valeur est une chaîne SVG complète, prête à insérer :
+     bouton.insertAdjacentHTML("afterbegin", ICONES.accueil)
+   La couleur suit currentColor (donc la couleur du texte du parent) : marche en clair et en sombre.
+   Taille : le SVG fait 24×24 par défaut ; changez-la en CSS (svg{width:20px;height:20px}). */
+const ICONES = (() => {
+  const s = d => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  return {
+    accueil:      s('<path d="M3.5 10.8 12 4l8.5 6.8"/><path d="M5.8 9.2v9.3a1.8 1.8 0 0 0 1.8 1.8h8.8a1.8 1.8 0 0 0 1.8-1.8V9.2"/><path d="M10 20.3v-4.8a2 2 0 0 1 4 0v4.8"/>'),
+    banque:       s('<path d="M3.5 9.3 12 4.2l8.5 5.1z"/><path d="M4 20h16"/><path d="M6.5 12v5M10.2 12v5M13.8 12v5M17.5 12v5"/>'),
+    plus:         s('<path d="M12 5v14M5 12h14"/>'),
+    depenses:     s('<path d="M6 3.8h12v16.4l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4z"/><path d="M9 8.5h6M9 12h6M9 15.5h3"/>'),
+    livrets:      s('<path d="M3.8 5.8c2.8-1.1 5.6-.9 8.2.9 2.6-1.8 5.4-2 8.2-.9v12.6c-2.8-1.1-5.6-.9-8.2.9-2.6-1.8-5.4-2-8.2-.9z"/><path d="M12 6.7v12.6"/>'),
+    gerer:        s('<path d="M4 7.5h8.5M16.5 7.5H20M4 16.5h3.5M11.5 16.5H20"/><circle cx="14.5" cy="7.5" r="2"/><circle cx="9.5" cy="16.5" r="2"/>'),
+    toutvoir:     s('<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>'),
+    rentre:       s('<path d="M12 3.8v10M8 10l4 3.8 4-3.8"/><path d="M4 13.5v4.7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4.7"/>'),
+    prelevements: s('<path d="M19.6 12.5a7.6 7.6 0 0 1-13.3 4.6"/><path d="M4.4 11.5a7.6 7.6 0 0 1 13.3-4.6"/><path d="M18 3.8v3.4h-3.4M6 20.2v-3.4h3.4"/>'),
+    credits:      s('<circle cx="12" cy="12" r="8.3"/><path d="M8.8 15.2l6.4-6.4"/><circle cx="9.2" cy="9.2" r="1.1"/><circle cx="14.8" cy="14.8" r="1.1"/>'),
+    virements:    s('<path d="M4 8h15.5M16 4.5 19.5 8 16 11.5"/><path d="M20 16H4.5M8 12.5 4.5 16 8 19.5"/>'),
+    repartition:  s('<path d="M10.8 4.6a7.8 7.8 0 1 0 8.6 8.6h-8.6z"/><path d="M14 3.6a6.8 6.8 0 0 1 6.4 6.4H14z"/>'),
+    simulateur:   s('<path d="M4 20h16"/><path d="M4.5 15.5 8.5 11l3.5 3 7.5-8"/><path d="M12 14l7.5 1.5" opacity=".45"/><circle cx="19.5" cy="6" r=".6"/>'),
+    reglages:     s('<path d="M10.2 5.6V3.6h3.6v2l1.5.7 1.5-1.4 2.5 2.5-1.4 1.5.7 1.5h2v3.6h-2l-.7 1.5 1.4 1.5-2.5 2.5-1.5-1.4-1.5.7v2h-3.6v-2l-1.5-.7-1.5 1.4-2.5-2.5 1.4-1.5-.7-1.5h-2v-3.6h2l.7-1.5L4.9 7l2.5-2.5 1.4 1.4z"/><circle cx="12" cy="12" r="2.7"/>'),
+    calendrier:   s('<rect x="3.8" y="5.2" width="16.4" height="15" rx="2.4"/><path d="M3.8 9.8h16.4M8.2 3.4v3.4M15.8 3.4v3.4"/><path d="M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 16.8h.01M12 16.8h.01"/>'),
+    alerte:       s('<path d="M10.4 4.6 3.2 17.3a1.9 1.9 0 0 0 1.6 2.8h14.4a1.9 1.9 0 0 0 1.6-2.8L13.6 4.6a1.85 1.85 0 0 0-3.2 0z"/><path d="M12 9.5v4.2M12 16.8h.01"/>'),
+    ok:           s('<circle cx="12" cy="12" r="8.3"/><path d="M8.3 12.3l2.5 2.5 5-5.2"/>'),
+    info:         s('<circle cx="12" cy="12" r="8.3"/><path d="M12 11.2v5M12 7.9h.01"/>'),
+    cadenas:      s('<rect x="4.8" y="10.4" width="14.4" height="10" rx="2.4"/><path d="M8.3 10.4V7.7a3.7 3.7 0 0 1 7.4 0v2.7"/><path d="M12 14.4v2"/>'),
+    retour:       s('<path d="M14.5 5.5 8 12l6.5 6.5"/>'),
+    modifier:     s('<path d="M15.2 4.8a2 2 0 0 1 2.8 0l1.2 1.2a2 2 0 0 1 0 2.8L9 19l-4.5 1 1-4.5z"/><path d="M13.5 6.5l4 4"/>'),
+    supprimer:    s('<path d="M4.5 7h15M9.5 7V5a1.2 1.2 0 0 1 1.2-1.2h2.6A1.2 1.2 0 0 1 14.5 5v2"/><path d="M6.5 7l.8 11.6a1.8 1.8 0 0 0 1.8 1.6h5.8a1.8 1.8 0 0 0 1.8-1.6L17.5 7"/><path d="M10.2 11v5M13.8 11v5"/>'),
+    carte:        s('<rect x="3" y="5.5" width="18" height="13" rx="2.4"/><path d="M3 9.8h18M6.5 15h3.5"/>'),
+    tirelire:     s('<path d="M18.4 10.2V6.6l-2.4 1.2a8.4 8.4 0 0 0-4-.9c-4.3 0-7.4 2.4-7.4 5.8 0 1.9 1 3.5 2.6 4.6v2.9h2.6v-1.6h3.6v1.6h2.6v-2.9a5.6 5.6 0 0 0 1.6-2.1h1.9v-4.5z"/><path d="M9.8 10.2h3.2"/><path d="M15.4 11h.01"/>'),
+  };
+})();
+
+/* Nos sous — illustrations d'états (viewBox 240×160) + logo (32×32).
+   Couleurs : uniquement des variables CSS de index.html (--accent, --good, --bad, --warn, --zone, --card, --ink, --line),
+   avec une valeur de secours pour fonctionner aussi hors de l'appli. Elles changent donc toutes seules en sombre.
+   Le « léger dégradé » est un reflet blanc translucide (id ns-reflet, identique dans chaque SVG : plusieurs
+   copies dans la page ne se gênent pas).
+   Insertion : el.insertAdjacentHTML("afterbegin", ILLUS.vide)  — taille en CSS : .illus svg{width:100%;max-width:240px;height:auto}
+   Accessibilité : décoratives (aria-hidden) ; le texte d'explication reste à côté, en HTML. */
+const ILLUS = (() => {
+  const A = "var(--accent,#1240e0)", G = "var(--good,#0f7a43)", R = "var(--bad,#c0362c)", W = "color-mix(in srgb,var(--warn,#9a5b00) 50%,#f7b733)",
+        Z = "var(--zone,#eef2ff)", C = "var(--card,#fff)", I = "var(--ink,#10131c)", L = "var(--line,#dfe3ee)";
+  const f = c => `style="fill:${c}"`;
+  const st = (c, w) => `style="fill:none;stroke:${c};stroke-width:${w};stroke-linecap:round;stroke-linejoin:round"`;
+  const reflet = `<defs><linearGradient id="ns-reflet" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`;
+  const R_ = `style="fill:url(#ns-reflet)"`;
+  const svg = (d, vb = "0 0 240 160") => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" aria-hidden="true" focusable="false">${reflet}${d}</svg>`;
+  // fond commun : une tache douce + une ombre au sol
+  const fond = (cy = 84) => `<ellipse cx="120" cy="${cy}" rx="96" ry="64" ${f(Z)}/><ellipse cx="120" cy="138" rx="74" ry="5" ${f(I)} opacity=".07"/>`;
+  const etincelle = (x, y, s, c) => `<path d="M${x} ${y - s}q${s * .18} ${s * .82} ${s} ${s}q${-s * .82} ${s * .18} ${-s} ${s}q${-s * .18} ${-s * .82} ${-s} ${-s}q${s * .82} ${-s * .18} ${s} ${-s}z" ${f(c)}/>`;
+  const piece = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" ${f(W)}/><circle cx="${x}" cy="${y}" r="${r}" ${R_}/><circle cx="${x}" cy="${y}" r="${r * .62}" ${st("#fff", 2)} opacity=".55"/>`;
+
+  return {
+    bienvenue: svg(fond() +
+      // maison
+      `<rect x="84" y="70" width="72" height="66" rx="6" ${f(C)}/><rect x="84" y="70" width="72" height="66" rx="6" ${st(L, 2)}/>` +
+      `<path d="M74 76 117 41.5a5 5 0 0 1 6 0L166 76a4 4 0 0 1-2.5 7h-87A4 4 0 0 1 74 76z" ${f(A)}/><path d="M74 76 117 41.5a5 5 0 0 1 6 0L166 76a4 4 0 0 1-2.5 7h-87A4 4 0 0 1 74 76z" ${R_}/>` +
+      `<path d="M108 136v-20a12 12 0 0 1 24 0v20z" ${f(A)} opacity=".9"/><rect x="94" y="92" width="12" height="12" rx="3" ${f(Z)}/><rect x="134" y="92" width="12" height="12" rx="3" ${f(Z)}/>` +
+      // deux silhouettes abstraites
+      `<circle cx="56" cy="95" r="9" ${f(G)}/><path d="M40 137v-12a16 16 0 0 1 32 0v12z" ${f(G)}/><path d="M40 137v-12a16 16 0 0 1 32 0v12z" ${R_}/>` +
+      `<circle cx="184" cy="99" r="8" ${f(A)} opacity=".6"/><path d="M170 137v-9.5a14 14 0 0 1 28 0v9.5z" ${f(A)} opacity=".6"/>` +
+      // pièce et éclats
+      piece(176, 44, 13) + etincelle(200, 66, 5, W) + etincelle(48, 56, 4, A)),
+
+    codeFamille: svg(fond() +
+      // cadenas
+      `<path d="M74 72V56a24 24 0 0 1 48 0v16" ${st(I, 9)} opacity=".18"/><path d="M74 72V56a24 24 0 0 1 48 0v16" ${st(A, 7)}/>` +
+      `<rect x="60" y="70" width="76" height="62" rx="12" ${f(A)}/><rect x="60" y="70" width="76" height="62" rx="12" ${R_}/>` +
+      `<circle cx="98" cy="96" r="8" ${f(C)}/><path d="M94.5 100h7l2 14h-11z" ${f(C)}/>` +
+      // clé
+      `<g transform="rotate(-35 172 86)"><circle cx="152" cy="86" r="15" ${f(W)}/><circle cx="152" cy="86" r="15" ${R_}/><circle cx="152" cy="86" r="6" ${f(Z)}/>` +
+      `<path d="M166 82h40a4 4 0 0 1 0 8h-6v8h-8v-8h-6v6h-8v-6h-12z" ${f(W)}/></g>` +
+      // pastille « code » : 4 points
+      `<rect x="138" y="118" width="76" height="22" rx="11" ${f(C)}/><rect x="138" y="118" width="76" height="22" rx="11" ${st(L, 2)}/>` +
+      [152, 168, 184, 200].map((x, i) => `<circle cx="${x}" cy="129" r="4" ${f(i < 3 ? A : L)}/>`).join("") +
+      etincelle(186, 36, 5, A)),
+
+    toutVaBien: svg(fond() +
+      `<rect x="46" y="30" width="148" height="104" rx="14" ${f(C)}/><rect x="46" y="30" width="148" height="104" rx="14" ${st(L, 2)}/>` +
+      `<path d="M62 62h116M62 88h116M62 114h116" ${st(L, 1.5)} stroke-dasharray="3 5"/>` +
+      `<path d="M62 116 88 102 110 108 136 80 160 70 178 50V122H62z" ${f(G)} opacity=".14"/>` +
+      `<path class="trace" pathLength="1" d="M62 116 88 102 110 108 136 80 160 70 178 50" ${st(G, 5)}/>` +
+      `<circle cx="178" cy="50" r="7" ${f(C)}/><circle cx="178" cy="50" r="4.5" ${f(G)}/>` +
+      `<circle cx="190" cy="118" r="22" ${f(G)}/><circle cx="190" cy="118" r="22" ${R_}/><path d="M180 118.5l7 7 13-14" ${st("#fff", 5)}/>` +
+      etincelle(42, 46, 6, W) + etincelle(214, 70, 4, G)),
+
+    attention: svg(fond() +
+      `<rect x="116" y="96" width="8" height="40" rx="4" ${f(I)} opacity=".25"/>` +
+      `<path d="M111 22.5a10.4 10.4 0 0 1 18 0l46 80A10.4 10.4 0 0 1 166 118H74a10.4 10.4 0 0 1-9-15.5z" ${f(W)}/>` +
+      `<path d="M111 22.5a10.4 10.4 0 0 1 18 0l46 80A10.4 10.4 0 0 1 166 118H74a10.4 10.4 0 0 1-9-15.5z" ${R_}/>` +
+      `<path d="M120 52v28" ${st("#fff", 9)}/><circle cx="120" cy="98" r="5.5" fill="#fff"/>` +
+      `<path d="M44 62a24 24 0 0 1 10-14M196 62a24 24 0 0 0-10-14M36 78a40 40 0 0 1 8-22M204 78a40 40 0 0 0-8-22" ${st(W, 3.5)} opacity=".55"/>`),
+
+    rouge: svg(fond() +
+      `<rect x="46" y="30" width="148" height="104" rx="14" ${f(C)}/><rect x="46" y="30" width="148" height="104" rx="14" ${st(L, 2)}/>` +
+      `<path d="M62 92h116" ${st(I, 2)} opacity=".3" stroke-dasharray="4 5"/>` +
+      `<path d="M128 92 148 112 178 118V92z" ${f(R)} opacity=".16"/>` +
+      `<path class="trace" pathLength="1" d="M62 54 86 62 108 58 128 92 148 112 178 118" ${st(R, 5)}/>` +
+      `<circle cx="178" cy="118" r="7" ${f(C)}/><circle cx="178" cy="118" r="4.5" ${f(R)}/>` +
+      `<circle cx="190" cy="44" r="22" ${f(R)}/><circle cx="190" cy="44" r="22" ${R_}/><path d="M190 32v14" ${st("#fff", 5)}/><circle cx="190" cy="55" r="3.2" fill="#fff"/>`),
+
+    livrets: svg(fond(88) +
+      // tirelire
+      `<path d="M174 76V56l-14 7c-8-4-17-6-27-6-30 0-54 17-54 40 0 13 7 24 18 31v8h18v-6h32v6h18v-10c5-4 9-9 11-15h12V76z" ${f(A)}/>` +
+      `<path d="M174 76V56l-14 7c-8-4-17-6-27-6-30 0-54 17-54 40 0 13 7 24 18 31v8h18v-6h32v6h18v-10c5-4 9-9 11-15h12V76z" ${R_}/>` +
+      `<path d="M112 72h26" ${st(C, 5)} opacity=".9"/><circle cx="160" cy="84" r="4" ${f(C)}/><path d="M79 98c-8 0-12-6-9-11" ${st(A, 5)}/>` +
+      // pièce qui tombe + deux étoiles (deux filles)
+      piece(125, 42, 12) +
+      `<path d="M62 26l4.4 9 9.9 1.4-7.2 7 1.7 9.8L62 48.6l-8.8 4.6 1.7-9.8-7.2-7 9.9-1.4z" ${f(W)}/>` +
+      `<path d="M188 18l3.5 7.1 7.8 1.1-5.6 5.5 1.3 7.8-7-3.7-7 3.7 1.3-7.8-5.6-5.5 7.8-1.1z" ${f(G)}/>` +
+      etincelle(98, 22, 4, A)),
+
+    vide: svg(fond() +
+      `<path d="M84 26a8 8 0 0 1 8-8h56a8 8 0 0 1 8 8v110l-9-6-9 6-9-6-9 6-9-6-9 6-9-6-9 6z" ${f(C)}/>` +
+      `<path d="M84 26a8 8 0 0 1 8-8h56a8 8 0 0 1 8 8v110l-9-6-9 6-9-6-9 6-9-6-9 6-9-6-9 6z" ${st(L, 2)}/>` +
+      `<rect x="98" y="36" width="44" height="8" rx="4" ${f(A)} opacity=".35"/>` +
+      `<rect x="98" y="56" width="44" height="6" rx="3" ${f(Z)}/><rect x="98" y="70" width="32" height="6" rx="3" ${f(Z)}/><rect x="98" y="84" width="38" height="6" rx="3" ${f(Z)}/>` +
+      `<path d="M98 104h44" ${st(L, 2)} stroke-dasharray="3 5"/><rect x="122" y="112" width="20" height="8" rx="4" ${f(Z)}/>` +
+      etincelle(176, 40, 7, A) + etincelle(62, 58, 5, W) + etincelle(186, 112, 4, G)),
+
+    horsLigne: svg(fond() +
+      `<path d="M74 118a26 26 0 0 1-3-51.8A36 36 0 0 1 140 52a28 28 0 0 1 32 26 20 20 0 0 1-4 40z" ${f(C)}/>` +
+      `<path d="M74 118a26 26 0 0 1-3-51.8A36 36 0 0 1 140 52a28 28 0 0 1 32 26 20 20 0 0 1-4 40z" ${st(A, 5)}/>` +
+      `<path d="M98 100a26 26 0 0 1 44 0M108 110a12 12 0 0 1 24 0" ${st(A, 5)} opacity=".35"/>` +
+      `<path d="M60 136 184 30" ${st(Z, 14)}/><path d="M60 136 184 30" ${st(R, 6)}/>`),
+
+    logo: svg(
+      `<rect width="32" height="32" rx="9" ${f(A)}/><rect width="32" height="32" rx="9" ${R_}/>` +
+      `<g opacity=".7"><circle cx="20" cy="13" r="5" fill="#fff"/><path d="M23.73 16.33 16 25V13h4z" fill="#fff"/></g>` +
+      `<circle cx="12" cy="13" r="6" ${st(A, 1.8)}/>` +   // fine découpe : la pièce de gauche passe devant
+      `<circle cx="12" cy="13" r="5" fill="#fff"/><path d="M8.27 16.33 16 25V13h-4z" fill="#fff"/>`, "0 0 32 32"),
+  };
+})();
+
+/* Favicon (couleurs figées : un favicon ne voit pas les variables CSS).
+   <link rel="icon" href="…ILLUS_FAVICON…">  ou en JS : document.querySelector("link[rel=icon]").href = ILLUS_FAVICON */
+const ILLUS_FAVICON = "data:image/svg+xml," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#1240e0"/>' +
+  '<g fill="#fff"><g opacity=".7"><circle cx="20" cy="13" r="5"/><path d="M23.73 16.33 16 25V13h4z"/></g>' +
+  '<circle cx="12" cy="13" r="6" fill="none" stroke="#1240e0" stroke-width="1.8"/>' +
+  '<circle cx="12" cy="13" r="5"/><path d="M8.27 16.33 16 25V13h-4z"/></g></svg>');
+
+
+/* Nos sous — petites aides JS pour animations.css. Sans dépendance.
+   Toutes respectent prefers-reduced-motion (elles posent directement l'état final). */
+const _nsCalme = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const _nsVus = new WeakSet();          // éléments déjà animés (ou déjà affichés)
+const _nsDernier = new Map();          // dernière valeur affichée par clé, pour les re-rendus qui recréent le DOM
+
+/* animerNombre(el, valeurFinale, formatter, cle?)
+   Fait défiler un chiffre de 0 (ou de l'ancienne valeur) à valeurFinale en 600 ms, easeOutCubic.
+   - N'anime que si l'élément est NOUVEAU (première fois qu'on le voit) ; sinon écrit directement la valeur.
+   - Si le rendu recrée l'élément à chaque fois (cas de index.html avec replaceChildren), passez une `cle`
+     stable (ex. "solde-commun") : il n'y aura animation que si la valeur a changé depuis le dernier affichage,
+     en partant de l'ancienne valeur.
+   - formatter : fonction nombre → texte, ex. eur0 de index.html. Le texte est posé par textContent (règle de sécurité).
+   Ex. : const s = h("div",{class:"solde"}); animerNombre(s, B("commun").montant, eur, "solde-commun"); */
+function animerNombre(el, valeurFinale, formatter = v => String(Math.round(v)), cle) {
+  const fin = Number(valeurFinale) || 0;
+  const avant = cle !== undefined && _nsDernier.has(cle) ? _nsDernier.get(cle) : null;
+  if (cle !== undefined) _nsDernier.set(cle, fin);
+  const dejaVu = _nsVus.has(el) || (avant !== null && avant === fin);
+  _nsVus.add(el);
+  if (dejaVu || _nsCalme() || typeof requestAnimationFrame !== "function") { el.textContent = formatter(fin); return; }
+  const debut = avant ?? 0, duree = 600, t0 = performance.now();
+  const pas = now => {
+    const t = Math.min(1, (now - t0) / duree), e = 1 - Math.pow(1 - t, 3);   // easeOutCubic
+    el.textContent = formatter(t < 1 ? debut + (fin - debut) * e : fin);
+    if (t < 1 && el.isConnected !== false) requestAnimationFrame(pas);
+  };
+  el.textContent = formatter(debut);
+  requestAnimationFrame(pas);
+}
+
+/* toast(texte, {erreur, icone}) : affiche un .ns-toast en haut, retiré automatiquement.
+   icone : une chaîne SVG de ICONES (par défaut ICONES.ok si icones.js est chargé). */
+function toast(texte, { erreur = false, icone } = {}) {
+  document.querySelectorAll(".ns-toast").forEach(t => t.remove());   // un seul à la fois
+  const t = document.createElement("div");
+  t.className = "ns-toast" + (erreur ? " erreur" : "");
+  t.setAttribute("role", "status");
+  const ico = icone ?? (typeof ICONES !== "undefined" ? (erreur ? ICONES.alerte : ICONES.ok) : "");
+  if (ico) t.insertAdjacentHTML("afterbegin", ico);   // SVG de confiance, venant de notre propre kit
+  const span = document.createElement("span");
+  span.textContent = texte;                           // texte : jamais en HTML
+  t.append(span);
+  t.addEventListener("animationend", () => t.remove());
+  document.body.append(t);
+  return t;
+}
+
+/* tracerCourbe(path) : pour un <path> sans pathLength="1" — mesure la longueur et lance le tracé. */
+function tracerCourbe(path, duree = 900) {
+  if (_nsCalme() || !path.getTotalLength) return;
+  const L = path.getTotalLength();
+  path.style.strokeDasharray = L;
+  path.animate([{ strokeDashoffset: L }, { strokeDashoffset: 0 }], { duration: duree, easing: "cubic-bezier(.22,1,.36,1)" });
+}
+
+/* fermerFeuille(feuille, voile) : joue la descente puis retire du DOM. */
+function fermerFeuille(feuille, voile = feuille.parentElement) {
+  if (_nsCalme()) { (voile || feuille).remove(); return; }
+  feuille.classList.add("ns-sort"); voile?.classList.add("ns-sort");
+  feuille.addEventListener("animationend", () => (voile || feuille).remove(), { once: true });
+}
+
+
+
 {
 "use strict";
 // ================= Constantes (à mettre à jour de temps en temps) =================
@@ -282,6 +611,10 @@ const sel = (name, opts, val) => { const s=h("select",{name,id:"f-"+name}); for(
 const qOpts = () => COMPTES.map(c=>[c,nomCompte(c)]);
 const moisOpts = () => MOIS.map((m,i)=>[i+1,m]);
 const card = (...k) => h("div",{class:"card"},...k);
+// SVG du kit graphique (constantes de confiance, jamais de données saisies)
+const svgDe = s => { const t=document.createElement("template"); t.innerHTML=String(s||"").trim(); return t.content.firstElementChild; };
+const illus = nom => ILLUS[nom]? h("div",{class:"illus","aria-hidden":"true"},svgDe(ILLUS[nom])) : null;
+const videAvec = (nom,texte) => h("div",{class:"vide"},illus(nom),h("p",{class:"muted"},texte));
 function btnDel(liste, id){
   const b=h("button",{class:"del",type:"button"},"Supprimer");
   b.onclick=()=>{ if(b.classList.contains("arm")) supprimer(liste,id); else { b.classList.add("arm"); b.textContent="Confirmer ?"; setTimeout(()=>{b.classList.remove("arm");b.textContent="Supprimer";},3000);} };
@@ -316,8 +649,11 @@ const sourcesLivret = l => Array.isArray(l.sources)? l.sources.filter(x=>num(x.m
 const mensuelLivret = l => somme(sourcesLivret(l));
 // Dépenses régulières : chaque semaine (même jour de la semaine) ou chaque mois (même date), à partir de « depuis »
 const mensuelReg = r => num(r.montant)*(r.frequence==="semaine"? 52/12 : 1);
+// « Jusqu'au » (mois AAAA-MM) : après ce mois, la ligne ne compte plus
+const actif = (x,mois) => !x.fin || mois<=x.fin;
+const finTxt = x => x.fin? ` · jusqu'en ${MOIS[+x.fin.slice(5)-1]} ${x.fin.slice(0,4)}` : "";
 function tombeReg(r,dt){
-  const ds=iso(dt), dep=r.depuis||"2000-01-01"; if(ds<dep) return false;
+  const ds=iso(dt), dep=r.depuis||"2000-01-01"; if(ds<dep || !actif(r,ds.slice(0,7))) return false;
   const d0=parse(dep);
   if(r.frequence==="semaine") return Math.round((dt-d0)/864e5)%7===0;
   return dt.getDate()===Math.min(d0.getDate(),joursDans(ds.slice(0,7)));
@@ -326,10 +662,11 @@ const versementFait = (l,mois,compte) => D.versements.some(v=>v.livretId===l.id 
 
 // Vue « mois type » (montants ramenés au mois) — pour l'équilibre du budget
 function bilan(mois){
-  const revFixes=somme(D.revenus,mensuel);
-  const charges=somme(D.charges,mensuel)+somme(D.livrets,mensuelLivret)+somme(D.regulieres,mensuelReg);
+  const act=arr=>arr.filter(x=>actif(x,mois));
+  const revFixes=somme(act(D.revenus),mensuel);
+  const charges=somme(act(D.charges),mensuel)+somme(D.livrets,mensuelLivret)+somme(act(D.regulieres),mensuelReg);
   const credits=somme(D.credits.filter(c=>creditActif(c,mois)),c=>num(c.mensualite));
-  const revHorsAides=somme(D.revenus.filter(r=>r.qui!=="commun"),mensuel);
+  const revHorsAides=somme(act(D.revenus).filter(r=>r.qui!=="commun"),mensuel);
   return {revFixes,charges,credits,resteApres:revFixes-charges-credits,
     endettement: revFixes? credits/revFixes : NaN, endettementHorsAides: revHorsAides? credits/revHorsAides : NaN};
 }
@@ -340,8 +677,8 @@ function prevusLe(dt,c){
   const m=dt.getMonth()+1, d=dt.getDate(), ds=iso(dt), mstr=ds.slice(0,7), dim=joursDans(mstr), out=[];
   const J=x=>{ const j=Math.round(num(x.jour)); return j>=1? Math.min(j,dim) : 1; };
   const ok=x=>!c || compteDe(x)===c;
-  for(const r of D.revenus) if(ok(r)&&tombe(r,m)&&J(r)===d) out.push({libelle:r.libelle,montant:num(r.montant),type:"Rentrée",sansJour:!r.jour,compte:compteDe(r)});
-  for(const x of D.charges) if(ok(x)&&tombe(x,m)&&J(x)===d) out.push({libelle:x.libelle,montant:-num(x.montant),type:"Prélèvement",src:x,sansJour:!x.jour,compte:compteDe(x)});
+  for(const r of D.revenus) if(ok(r)&&actif(r,mstr)&&tombe(r,m)&&J(r)===d) out.push({libelle:r.libelle,montant:num(r.montant),type:"Rentrée",sansJour:!r.jour,compte:compteDe(r)});
+  for(const x of D.charges) if(ok(x)&&actif(x,mstr)&&tombe(x,m)&&J(x)===d) out.push({libelle:x.libelle,montant:-num(x.montant),type:"Prélèvement",src:x,sansJour:!x.jour,compte:compteDe(x)});
   for(const x of D.credits) if(ok(x)&&creditActif(x,mstr)&&J(x)===d) out.push({libelle:x.libelle,montant:-num(x.mensualite),type:"Crédit",src:x,sansJour:!x.jour,compte:compteDe(x)});
   for(const l of D.livrets) for(const sv of sourcesLivret(l)) if((!c||sv.compte===c)&&J(sv)===d&&!versementFait(l,mstr,sv.compte))
     out.push({libelle:"Virement livret A de "+l.prenom,montant:-num(sv.montant),type:"Livret A",sansJour:!sv.jour,compte:sv.compte});
@@ -451,7 +788,7 @@ const VUES = {
 
 accueil(){
   const out=[], ps=toutesPrevisions(), mois=moisCourant();
-  if(!D.revenus.length && !D.charges.length && !D.credits.length) out.push(card(h("h2",null,"Bienvenue 👋 On commence ?"),
+  if(!D.revenus.length && !D.charges.length && !D.credits.length) out.push(card(illus("bienvenue"),h("h2",null,"Bienvenue ! On commence ?"),
     h("p",null,"Prenez 15 minutes à deux avec vos relevés. Tout se règle dans l'onglet « Gérer », en bas de l'écran."),
     h("ol",null,h("li",null,"Ce qui rentre : salaires et aides, avec le jour où ils arrivent."),
       h("li",null,"Les prélèvements et les crédits, avec leur jour."),
@@ -541,7 +878,7 @@ depenses(){
       cats.length? h("div",{class:"puces"},h("button",{class:"puce"+(filtreCat?"":" on"),onclick(){ filtreCat=null; render(true); }},"Tout"),
         cats.map(c=>h("button",{class:"puce"+(filtreCat===c?" on":""),onclick(){ filtreCat=c; render(true); }},`${c} · ${eur0(pc[c])}`))) : null,
       liste.length? liste.map(d=>item(d.libelle||d.categorie,`${dateLisible(d.date)} · ${d.categorie} · ${qui(d.qui)}`,eur(d.montant),"",actions("depenses",d)))
-        : h("p",{class:"muted"},"Aucune dépense notée. Utilisez le bouton + en bas.")),
+        : videAvec("vide","Aucune dépense notée ce mois-ci. Appuyez sur le + en bas pour en ajouter une.")),
     carteRegulieres(),
     mode==="simple"?null:bloc("compar","Par rapport au mois d'avant",null,comparaison(mois)),
     mode==="simple"?null:bloc("limites","Nos limites par catégorie",null,limites(mois))];
@@ -562,7 +899,7 @@ gerer(){
     card(ici.contenu)];
   return [h("h2",{style:"font-size:24px"},"Gérer nos comptes"),h("p",{class:"muted"},"Ce qu'on règle une fois et qu'on modifie rarement."),
     h("div",{class:"menu"},secs.map(x=>h("button",{class:"menu-tuile",onclick(){ sousPage=x.cle; render(true); window.scrollTo(0,0); }},
-      h("span",{class:"menu-ico"},ico(ICO[x.cle]||"M5 12h14")),
+      h("span",{class:"menu-ico"},svgDe(ICONES[{charges:"prelevements",repart:"repartition",simu:"simulateur"}[x.cle]||x.cle]||ICONES.info)),
       h("span",{class:"menu-txt"},h("b",null,x.titre),h("span",{class:"muted small"},DESC[x.cle]||"")),
       h("span",{class:"menu-tot"},x.total||""),h("span",{class:"menu-fl"},"›"))))];
 },
@@ -581,6 +918,8 @@ simple(){
       : p.niveau==="orange"? (p.aut? `${nom.replace(/^l/,"L")} sera dans le rouge, mais sans dépasser la limite de la banque.` : `${nom.replace(/^l/,"L")} sera un peu dans le rouge.`)
       : p.premier===p.pts[0]? (p.aut? `Attention : ${nom} dépasse déjà la limite de la banque.` : `Attention : ${nom} est déjà dans le rouge.`)
       : p.aut? `Attention : ${quand(p.premier.d)}, ${nom} dépassera la limite de la banque.` : `Attention : ${quand(p.premier.d)}, ${nom} passera dans le rouge.`;
+    out.push(card(illus(p.niveau==="vert"?"toutVaBien":p.niveau==="orange"?"attention":"rouge")));
+    out[out.length-1].style.cssText="padding:10px;margin-bottom:10px";
     out.push(h("div",{class:"etat-mois "+p.niveau},h("div",{class:"phrase"},phrase),
       p.niveau!=="vert"? h("div",{class:"sous"},`Au plus bas : ${eur0(p.min.s)}, ${quand(p.min.d)}.`) : null,
       ps.some(x=>x.sansJour)? h("div",{class:"sous small"},"Des prélèvements n'ont pas de jour : ils sont tous comptés le 1er du mois, ce qui fausse le calcul.") : null,
@@ -649,7 +988,7 @@ function carteCompte(c){
   const p=prevision(c), majForm=h("div",{hidden:!!p},formSolde(c));
   return h("div",{class:"compte c-"+c},
     h("div",{class:"row between"},h("span",{class:"lib",style:"font-weight:600;opacity:1"},nomCompte(c)),h("span",{class:"lib"},p?"aujourd'hui":"")),
-    p? h("div",{class:"solde"+(p.soldeAuj<0?" neg":"")},eur(p.soldeAuj)) : h("div",{class:"solde",style:"font-size:26px"},"Solde à saisir"),
+    p? (()=>{ const el=h("div",{class:"solde"+(p.soldeAuj<0?" neg":"")}); animerNombre(el,p.soldeAuj,eur,"solde-"+c); return el; })() : h("div",{class:"solde",style:"font-size:26px"},"Solde à saisir"),
     p? h("div",{class:"statut "+p.niveau},etatCourt(p).replace(/^./,x=>x.toUpperCase())+(p.parJour>=1?` · ${eur0(p.parJour)}/jour possibles`:"")) : null,
     p&&p.aut? jaugeDecouvert(p) : null,
     p&&!lectureSeule? h("div",{class:"row",style:"margin-top:auto;padding-top:8px"},h("button",{class:"btn small",onclick(){ majForm.hidden=!majForm.hidden; }},"Mettre à jour"),h("button",{class:"btn ghost small",onclick(){ compteSel=c; aller("banque"); }},"Détails")) : null,
@@ -752,7 +1091,7 @@ function historiqueReleves(c="commun"){
 }
 
 // ----- Courbe du compte (SVG à la taille réelle) -----
-let obsCourbe=null;
+let obsCourbe=null; const dejaTrace=new Set();
 function courbe(box,p){
   if(obsCourbe) obsCourbe.disconnect();
   const dessiner=()=>{
@@ -771,7 +1110,7 @@ function courbe(box,p){
       <text x="${L-6}" y="${y(0)+4}" text-anchor="end">0 €</text>
       ${haut>0?`<text x="${L-6}" y="${y(haut)+4}" text-anchor="end">${eur0(haut)}</text>`:""}
       ${p.aut?`<line x1="${L}" x2="${W-R}" y1="${y(-p.aut)}" y2="${y(-p.aut)}" stroke="var(--bad)" stroke-dasharray="5 4"/><text x="${L-6}" y="${y(-p.aut)+4}" text-anchor="end">${eur0(-p.aut)}</text><text x="${W-R}" y="${y(-p.aut)-6}" text-anchor="end">limite autorisée</text>`:""}
-      <path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>
+      <path class="${dejaTrace.has(p.c)?"":"trace"}" pathLength="1" d="${d}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>
       <circle cx="${mx}" cy="${my}" r="5" fill="${p.min.s<0?"var(--bad)":"var(--accent)"}"/>
       <text x="${droite?mx-9:mx+9}" y="${my+(my>H-50?-10:16)}" text-anchor="${droite?"end":"start"}" style="fill:var(--ink);font-weight:600">${eur0(p.min.s)} le ${dateLisible(iso(p.min.d))}</text>
       ${tx}
@@ -798,7 +1137,7 @@ function courbe(box,p){
     const cacher=()=>{ bulle.hidden=true; ligne.setAttribute("visibility","hidden"); rond.setAttribute("visibility","hidden"); };
     box.onpointermove=montrer; box.onpointerdown=montrer; box.onpointerleave=cacher;
   };
-  obsCourbe=new ResizeObserver(dessiner); obsCourbe.observe(box);
+  obsCourbe=new ResizeObserver(()=>{ dessiner(); setTimeout(()=>dejaTrace.add(p.c),950); }); obsCourbe.observe(box);
 }
 
 // ----- Dépenses régulières -----
@@ -807,7 +1146,7 @@ function carteRegulieres(){
   const quand=r=>r.frequence==="semaine"? `chaque ${jourSemaine(parse(r.depuis||aujIso))}` : `chaque mois, le ${parse(r.depuis||aujIso).getDate()}`;
   return card(h("div",{class:"row between"},h("h2",{style:"margin:0"},"Dépenses régulières"),regs.length?h("span",{class:"muted"},`≈ ${eur0(somme(regs,mensuelReg))} / mois`):null),
     h("p",{class:"muted small"},"Comptées toutes seules dans la prévision : pas besoin de les noter à chaque fois. Pour en ajouter une, bouton + puis « Chaque semaine » ou « Chaque mois »."),
-    regs.length? regs.map(r=>item(r.libelle||r.categorie,`${quand(r)} · ${r.categorie} · ${nomCompte(compteDe(r))}`+(r.frequence==="semaine"?` · ≈ ${eur0(mensuelReg(r))}/mois`:""),eur(r.montant),"",actions("regulieres",r)))
+    regs.length? regs.map(r=>item(r.libelle||r.categorie,`${quand(r)} · ${r.categorie} · ${nomCompte(compteDe(r))}${finTxt(r)}`+(r.frequence==="semaine"?` · ≈ ${eur0(mensuelReg(r))}/mois`:""),eur(r.montant),"",actions("regulieres",r)))
       : h("p",{class:"muted"},"Aucune pour l'instant (par exemple : les clopes ou les courses chaque semaine)."));
 }
 // ----- Livrets A des filles -----
@@ -816,7 +1155,7 @@ function carteLivretsResume(){
   return card(h("h2",null,"Livrets A des filles"),
     D.livrets.length? D.livrets.map(l=>{ const ce=somme(D.versements.filter(v=>v.livretId===l.id&&(v.date||"").slice(0,7)===mois));
         const M=mensuelLivret(l); return item(l.prenom,ce?`versé ce mois : ${eur0(ce)}`+(M>ce?` sur ${eur0(M)}`:""):(M?`${eur0(M)} prévus chaque mois`:"pas de virement prévu"),eur0(soldeLivret(l))); })
-      : h("p",{class:"muted"},"Ajoutez les livrets de vos filles dans l'onglet Épargne."),
+      : videAvec("livrets","Ajoutez les livrets de vos filles dans l'onglet Livrets."),
     h("button",{class:"lien",onclick(){ aller("epargne"); }},"Ouvrir Épargne →"));
 }
 function carteLivrets(){
@@ -867,7 +1206,7 @@ function carteLivrets(){
   });
   return [h("h2",null,"Livrets A des filles"),
     h("p",{class:"muted small"},"Chaque virement prévu est retiré du bon compte dans la prévision. Quand il est fait, appuyez sur « C'est fait ce mois-ci ». Astuce : un versement fait avant le 15 rapporte dès le 16 (règle des quinzaines)."),
-    blocs,
+    blocs.length? blocs : card(videAvec("livrets","Ajoutez ci-dessous le livret A de chacune de vos filles.")),
     lectureSeule?null:card(h("h2",null,"Ajouter un livret"),formAjout([champ("Prénom",inp("prenom","text",{required:true})),champ("Solde actuel (€)",inp("soldeDepart","number")),
       champ("Virement de",sel("compte",qOpts(),"commun")),champ("Montant par mois (€)",inp("versementMensuel","number",{placeholder:"ex. 10"})),champ("Le",inp("jour","number",{min:1,max:31,step:1,style:"width:80px"})),
       champ("Objectif (€)",inp("objectif","number",{placeholder:"facultatif"}))],
@@ -924,23 +1263,23 @@ function nosComptes(){
   const credTri=D.credits.slice().sort((a,c)=>num(c.taux)-num(a.taux));
   return [
     sec("rentre","Ce qui rentre",eur0(b.revFixes)+"/mois",
-      D.revenus.map(r=>item(r.libelle,`arrive sur le ${nomCompte(compteDe(r)).replace("Compte ","compte ")} · ${fq(r)} · ${jr(r)}`,eur(r.montant),"good",actions("revenus",r))),
+      D.revenus.map(r=>item(r.libelle,`arrive sur le ${nomCompte(compteDe(r)).replace("Compte ","compte ")} · ${fq(r)} · ${jr(r)}${finTxt(r)}`,eur(r.montant),actif(r,moisCourant())?"good":"muted",actions("revenus",r))),
       formAjout([champ("Libellé",inp("libelle","text",{required:true,placeholder:"Salaire, CAF…"})),champ("Arrive sur",sel("qui",qOpts(),"p1")),
         champ("Fréquence",sel("frequence",Object.keys(FREQ))),champ("Jour d'arrivée",inp("jour","number",{min:1,max:31,step:1,style:"width:90px"})),
-        champ("Montant (€)",inp("montant","number",{required:true}))],
-        v=>ajouter("revenus",{libelle:v.libelle.trim(),qui:v.qui,frequence:v.frequence,jour:Math.round(num(v.jour)),mois:auj.getMonth()+1,montant:num(v.montant)})),
+        champ("Montant (€)",inp("montant","number",{required:true})),champ("Jusqu'au (facultatif)",inp("fin","month"))],
+        v=>ajouter("revenus",{libelle:v.libelle.trim(),qui:v.qui,frequence:v.frequence,jour:Math.round(num(v.jour)),mois:auj.getMonth()+1,montant:num(v.montant),fin:v.fin||""})),
       h("h3",null,"Argent exceptionnel (prime, remboursement, vente…)"),
       pon.slice(0,10).map(p=>item(p.libelle,`${dateLisible(p.date)}`,eur(p.montant),"good",actions("ponctuels",p))),
       formAjout([champ("Date",inp("date","date",{required:true,value:aujIso})),champ("Libellé",inp("libelle","text",{required:true})),
         champ("Montant (€)",inp("montant","number",{required:true}))],
         v=>ajouter("ponctuels",{date:v.date,libelle:v.libelle.trim(),qui:"commun",montant:num(v.montant)}))),
-    sec("charges","Les prélèvements",eur0(somme(D.charges,mensuel))+"/mois",
+    sec("charges","Les prélèvements",eur0(somme(D.charges.filter(x=>actif(x,moisCourant())),mensuel))+"/mois",
       h("p",{class:"muted small"},"Pour une facture annuelle (taxe foncière…), choisissez « annuel » et le mois : la Banque la comptera le bon mois."),
-      D.charges.slice().sort((a,c)=>(num(a.jour)||99)-(num(c.jour)||99)).map(c=>item(c.libelle,`${c.categorie} · ${fq(c)} · ${jr(c)} · ${nomCompte(compteDe(c))}`,eur(c.montant),"",actions("charges",c))),
+      D.charges.slice().sort((a,c)=>(num(a.jour)||99)-(num(c.jour)||99)).map(c=>item(c.libelle,`${c.categorie} · ${fq(c)} · ${jr(c)} · ${nomCompte(compteDe(c))}${finTxt(c)}`,eur(c.montant),actif(c,moisCourant())?"":"muted",actions("charges",c))),
       formAjout([champ("Libellé",inp("libelle","text",{required:true,placeholder:"Électricité"})),champ("Catégorie",sel("categorie",CATS_CHARGES)),champ("Payé par",sel("qui",qOpts(),"commun")),
         champ("Fréquence",sel("frequence",Object.keys(FREQ))),champ("Jour",inp("jour","number",{min:1,max:31,step:1,style:"width:80px"})),
-        champ("Mois (si pas chaque mois)",sel("mois",moisOpts(),auj.getMonth()+1)),champ("Montant (€)",inp("montant","number",{required:true}))],
-        v=>ajouter("charges",{libelle:v.libelle.trim(),categorie:v.categorie,qui:v.qui,frequence:v.frequence,jour:Math.round(num(v.jour)),mois:+v.mois,montant:num(v.montant)}))),
+        champ("Mois (si pas chaque mois)",sel("mois",moisOpts(),auj.getMonth()+1)),champ("Montant (€)",inp("montant","number",{required:true})),champ("Jusqu'au (facultatif)",inp("fin","month"))],
+        v=>ajouter("charges",{libelle:v.libelle.trim(),categorie:v.categorie,qui:v.qui,frequence:v.frequence,jour:Math.round(num(v.jour)),mois:+v.mois,montant:num(v.montant),fin:v.fin||""}))),
     sec("credits","Les crédits",eur0(b.credits)+"/mois",
       h("p",{class:"small"},"Les crédits prennent ",h("b",{class:b.endettement>0.35?"bad":""},pct0(b.endettement))," de nos revenus (les banques conseillent 35 % maximum)"+(isFinite(b.endettementHorsAides)&&Math.abs(b.endettementHorsAides-b.endettement)>0.005?`, ${pct0(b.endettementHorsAides)} sans compter les aides`:"")+"."),
       h("p",{class:"muted small"},"Classés du plus cher au moins cher : c'est l'ordre pour rembourser en avance."),
@@ -966,9 +1305,9 @@ function nosComptes(){
 // ----- Qui verse combien -----
 function repartition(){
   const mois=moisCourant();
-  const rev=q=>somme(D.revenus.filter(r=>(r.qui||"commun")===q),mensuel);
+  const rev=q=>somme(D.revenus.filter(r=>(r.qui||"commun")===q&&actif(r,mois)),mensuel);
   const livretsDe=q=>somme(D.livrets.flatMap(sourcesLivret).filter(x=>x.compte===q));
-  const paye=q=>somme(D.charges.filter(c=>(c.qui||"commun")===q),mensuel)+somme(D.credits.filter(c=>(c.qui||"commun")===q&&creditActif(c,mois)),c=>num(c.mensualite))+livretsDe(q)+somme(D.regulieres.filter(r=>compteDe(r)===q),mensuelReg);
+  const paye=q=>somme(D.charges.filter(c=>(c.qui||"commun")===q&&actif(c,mois)),mensuel)+somme(D.credits.filter(c=>(c.qui||"commun")===q&&creditActif(c,mois)),c=>num(c.mensualite))+livretsDe(q)+somme(D.regulieres.filter(r=>compteDe(r)===q&&actif(r,mois)),mensuelReg);
   const r1=rev("p1"), r2=rev("p2"), rc=rev("commun");
   const lim=CATS_DEP.reduce((s,c)=>s+num(D.budgets[c]),0), prec=somme(depMois(moisDecal(mois,-1)));
   const vie=lim||prec;
@@ -1048,7 +1387,11 @@ function reglages(){
     h("p",{class:"small",style:"margin-top:14px"},db?"Vos chiffres sont dans cette page privée, partagés seulement avec les personnes invitées. Fermer la page ne perd rien.":"Mode local : vos chiffres restent dans ce navigateur. Exportez régulièrement."),
     h("div",{class:"row",style:"align-items:flex-end"},h("button",{class:"btn ghost small",type:"button",onclick:exporterJSON},"Exporter une sauvegarde"),
       h("button",{class:"btn ghost small",type:"button",onclick:exporterCSV},"Dépenses pour Excel"),lectureSeule?null:champ("Importer une sauvegarde",fichier)),
-    h("p",{class:"muted small"},"Ne déposez jamais une sauvegarde dans le dépôt GitHub : il est public."),
+    h("p",{class:"muted small"},"Ne déposez jamais une sauvegarde ni le lien avec le code dans le dépôt GitHub : il est public."),
+    (()=>{ let code=null; try{ code=localStorage.getItem("nos-sous-code"); }catch(e){} if(!code) return null;
+      const b=h("button",{class:"btn danger small",type:"button",style:"margin-top:8px"},"Oublier le code sur cet appareil");
+      b.onclick=()=>{ if(!b.dataset.arm){ b.dataset.arm=1; b.textContent="Cliquez encore : il faudra retaper le code famille"; return; } try{ localStorage.removeItem("nos-sous-code"); }catch(e){} location.reload(); };
+      return h("div",null,h("p",{class:"small",style:"margin-top:14px"},"Cet appareil retient le code famille. Si vous perdez ou prêtez ce téléphone :"),b); })(),
     lectureSeule?null:h("div",{style:"margin-top:10px"},effacer)];
 }
 
@@ -1065,16 +1408,19 @@ function ouvrirSaisie(pre){
   const freq={}; for(const d of D.depenses){ const k=d.categorie+"|"+(d.libelle||""); (freq[k]=freq[k]||{n:0,d}).n++; if(d.date>freq[k].d.date) freq[k].d=d; }
   const favs=Object.values(freq).sort((a,b)=>b.n-a.n).slice(0,5).map(x=>x.d);
   const fermer=()=>saisie.replaceChildren();
+  const finInp=h("input",{type:"month",id:"q-fin","aria-label":"Jusqu'au"});
+  const finBloc=h("label",{hidden:st.rep==="une",style:"margin-top:8px"},"Jusqu'au (facultatif, laissez vide si ça ne s'arrête pas)",finInp);
   const f=h("form",{class:"feuille"},
     h("div",{class:"row between"},h("h2",{style:"margin:0"},"Nouvelle dépense"),h("button",{type:"button",class:"del",onclick:fermer},"Fermer")),
     favs.length? h("div",{class:"puces"},favs.map(d=>h("button",{type:"button",class:"puce fav",onclick(){ fermer(); ouvrirSaisie({categorie:d.categorie,libelle:d.libelle,qui:d.qui,montant:d.montant}); }},(d.libelle||d.categorie)+" · "+eur0(d.montant)))) : null,
     montant, puces(CATS_DEP.map(c=>[c,c]),"categorie"), h("div",{class:"muted small",style:"margin-top:6px"},"Payé avec :"), puces(qOpts(),"qui"),
-    h("div",{class:"muted small",style:"margin-top:6px"},"Ça revient ?"), puces([["une","Une seule fois"],["semaine","Chaque semaine"],["mois","Chaque mois"]],"rep"),
+    h("div",{class:"muted small",style:"margin-top:6px"},"Ça revient ?"), (()=>{ const w=puces([["une","Une seule fois"],["semaine","Chaque semaine"],["mois","Chaque mois"]],"rep"); w.addEventListener("click",()=>{ finBloc.hidden=st.rep==="une"; }); return w; })(),
     h("div",{class:"row"},libelle,date),
+    finBloc,
     h("button",{class:"btn",type:"submit",style:"width:100%;margin-top:12px;min-height:52px;font-size:17px"},"Enregistrer"));
   f.onsubmit=async ev=>{ ev.preventDefault(); const m=num(montant.value); if(!(m>0)){ montant.focus(); return; }
     if(st.rep!=="une"){ const dep=date.value||aujIso;
-      if(await ajouter("regulieres",{depuis:dep,frequence:st.rep,categorie:st.categorie,libelle:libelle.value.trim(),qui:st.qui,montant:m})){ fermer();
+      if(await ajouter("regulieres",{depuis:dep,frequence:st.rep,categorie:st.categorie,libelle:libelle.value.trim(),qui:st.qui,montant:m,fin:finInp.value||""})){ fermer();
         message=`Dépense régulière enregistrée : ${eur(m)} ${st.rep==="semaine"?"chaque "+jourSemaine(parse(dep)):"chaque mois, le "+parse(dep).getDate()}. Elle est comptée toute seule, pas besoin de la noter à chaque fois.`; render(true); }
       return; }
     if(await ajouter("depenses",{date:date.value||aujIso,categorie:st.categorie,libelle:libelle.value.trim(),qui:st.qui,montant:m})){ fermer(); message=`Dépense de ${eur(m)} ajoutée.`; render(true); } };
@@ -1084,13 +1430,13 @@ function ouvrirSaisie(pre){
 
 // ================= Modifier une ligne =================
 const SCHEMAS={
-  revenus:[["libelle","Libellé","text"],["qui","Arrive sur","qui"],["frequence","Fréquence","freq"],["jour","Jour d'arrivée","jour"],["mois","Mois (si pas chaque mois)","mois"],["montant","Montant (€)","num"]],
+  revenus:[["libelle","Libellé","text"],["qui","Arrive sur","qui"],["frequence","Fréquence","freq"],["jour","Jour d'arrivée","jour"],["mois","Mois (si pas chaque mois)","mois"],["montant","Montant (€)","num"],["fin","Jusqu'au (facultatif)","month"]],
   ponctuels:[["date","Date","date"],["libelle","Libellé","text"],["montant","Montant (€)","num"]],
-  charges:[["libelle","Libellé","text"],["categorie","Catégorie","catCharge"],["qui","Payé par","qui"],["frequence","Fréquence","freq"],["jour","Jour du prélèvement","jour"],["mois","Mois (si pas chaque mois)","mois"],["montant","Montant (€)","num"]],
+  charges:[["libelle","Libellé","text"],["categorie","Catégorie","catCharge"],["qui","Payé par","qui"],["frequence","Fréquence","freq"],["jour","Jour du prélèvement","jour"],["mois","Mois (si pas chaque mois)","mois"],["montant","Montant (€)","num"],["fin","Jusqu'au (facultatif)","month"]],
   credits:[["libelle","Nom","text"],["type","Type","typeCredit"],["qui","Payé par","qui"],["mensualite","Mensualité (€)","num"],["jour","Jour du prélèvement","jour"],["capitalRestant","Reste à rembourser (€)","num"],["taux","Taux (%)","num"],["dateFin","Dernière échéance","month"]],
   depenses:[["date","Date","date"],["categorie","Catégorie","catDep"],["libelle","Libellé","text"],["qui","Payé avec","qui"],["montant","Montant (€)","num"]],
   virements:[["libelle","Libellé (facultatif)","text"],["de","Depuis","compte"],["vers","Vers","compte"],["montant","Montant (€)","num"],["jour","Jour du virement","jour"]],
-  regulieres:[["libelle","Libellé","text"],["categorie","Catégorie","catDep"],["qui","Payé avec","qui"],["montant","Montant (€)","num"],["frequence","Ça revient","freqDep"],["depuis","À partir du","date"]],
+  regulieres:[["libelle","Libellé","text"],["categorie","Catégorie","catDep"],["qui","Payé avec","qui"],["montant","Montant (€)","num"],["frequence","Ça revient","freqDep"],["depuis","À partir du","date"],["fin","Jusqu'au (facultatif)","month"]],
   livrets:[["prenom","Prénom","text"],["soldeDepart","Solde de départ (€)","num"],["objectif","Objectif (€)","num"]]
 };
 const TITRES={regulieres:"Modifier la dépense régulière",virements:"Modifier le virement",revenus:"Modifier ce qui rentre",ponctuels:"Modifier l'argent exceptionnel",charges:"Modifier le prélèvement",credits:"Modifier le crédit",depenses:"Modifier la dépense",livrets:"Modifier le livret"};
@@ -1130,7 +1476,7 @@ function ouvrirEdition(liste,x){
 
 // ================= Affichage =================
 const app=document.getElementById("app");
-let enAttente=false;
+let enAttente=false, dernierEcran="";
 let mode="simple"; try{ mode=localStorage.getItem("nos-sous-mode")||"simple"; }catch(e){}
 function changerMode(m){ mode=m; try{ localStorage.setItem("nos-sous-mode",m); }catch(e){} onglet="accueil"; render(true); window.scrollTo(0,0); }
 document.getElementById("modebtn").onclick=()=>changerMode(mode==="simple"?"complet":"simple");
@@ -1147,10 +1493,18 @@ function render(force){
   if(mode==="simple" && !["accueil","depenses","epargne"].includes(onglet)) onglet="accueil";
   const vue=(mode==="simple"&&onglet==="accueil")? VUES.simple : VUES[onglet];
   const contenu=[vue()].flat(3).filter(Boolean);
-  if(message) contenu.unshift(h("div",{class:"notice"},message));
+  if(message) toast(message,{erreur:/impossible|pleine|lecture seule|pas le bon|choisissez/i.test(message)});
+  const cle=onglet+"|"+mode+"|"+(sousPage||"")+"|"+compteSel;
+  if(cle!==dernierEcran){ dernierEcran=cle; contenu.forEach((el,k)=>{ if(el.classList){ el.classList.add("ns-entree"); el.style.setProperty("--i",k); } }); }
   app.className="wrap v-"+onglet; app.replaceChildren(...contenu); message="";
 }
 app.addEventListener("focusout",()=>{ if(enAttente) setTimeout(()=>{ if(enAttente) render(); },200); });
+{ const map={accueil:"accueil",banque:"banque",depenses:"depenses",epargne:"livrets",gerer:"gerer",complet:"toutvoir"};
+  for(const b of document.querySelectorAll("#tabs button[data-t]")){ const k=map[b.dataset.t]; const old=b.querySelector("svg");
+    if(k && ICONES[k] && old) old.replaceWith(svgDe(ICONES[k])); }
+  const rond=document.querySelector("#tabs .plus .rond"); if(rond && ICONES.plus){ rond.textContent=""; rond.append(svgDe(ICONES.plus)); }
+  const h1=document.querySelector("header h1"); if(h1 && ILLUS.logo){ const l=h("span",{class:"logo","aria-hidden":"true"},svgDe(ILLUS.logo)); h1.prepend(l); }
+  if(typeof ILLUS_FAVICON==="string"){ const f=document.querySelector("link[rel=icon]"); if(f) f.href=ILLUS_FAVICON; } }
 document.getElementById("tabs").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; if(b.dataset.t==="plus") ouvrirSaisie(); else aller(b.dataset.t); };
 
 // ================= Export =================
@@ -1161,7 +1515,7 @@ async function telecharger(nom, contenu, type){
 }
 function exporterJSON(){ telecharger(`nos-sous-${aujIso}.json`, JSON.stringify(D,null,1), "application/json"); }
 function exporterCSV(){
-  const esc=s=>'"'+String(s??"").replace(/"/g,'""')+'"';
+  const esc=s=>{ s=String(s??""); if(/^[=+\-@\t\r]/.test(s)) s="'"+s; return '"'+s.replace(/"/g,'""')+'"'; };
   const lignes=[["Date","Catégorie","Libellé","Qui","Montant"].join(";"),
     ...D.depenses.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(d=>[d.date,esc(d.categorie),esc(d.libelle),esc(qui(d.qui)),String(num(d.montant)).replace(".",",")].join(";"))];
   telecharger("depenses.csv","﻿"+lignes.join("\r\n"),"text/csv");
@@ -1224,7 +1578,7 @@ function ecranCode(erreurTxt){
   const i=h("input",{type:"text",autocomplete:"off",autocapitalize:"off",spellcheck:"false",placeholder:"Code famille",id:"code-famille",style:"width:100%;font-size:20px;text-align:center"});
   const f=h("form",{style:"display:grid;gap:12px;margin-top:12px"},i,h("button",{class:"btn",type:"submit",style:"min-height:52px;font-size:17px"},"Entrer"));
   f.onsubmit=ev=>{ ev.preventDefault(); const v=i.value.trim(); if(!v) return; try{ localStorage.setItem(CLE_CODE,v); }catch(e){} location.reload(); };
-  app.className="wrap"; app.replaceChildren(h("div",{class:"simple",style:"margin-top:30px"},card(h("h2",null,"Bienvenue sur Nos sous"),
+  app.className="wrap"; app.replaceChildren(h("div",{class:"simple ns-entree",style:"margin-top:30px"},card(illus("codeFamille"),h("h2",null,"Bienvenue sur Nos sous"),
     h("p",null,"Pour voir vos comptes, ouvrez le lien envoyé par Alexis, ou tapez le code famille."),
     erreurTxt? h("div",{class:"tip bad"},erreurTxt) : null, f,
     h("button",{class:"lien",style:"margin-top:14px",onclick(){ document.getElementById("tabs").hidden=false; modeLocal(); }},"Utiliser sans partage, sur cet appareil seulement"))));
@@ -1254,7 +1608,7 @@ async function demarrer(){
     catch(e){
       if(e.code==="code"){ try{ localStorage.removeItem(CLE_CODE); }catch(x){} if(!surClaude){ ecranCode("Ce code n'est pas le bon."); return; } }
       else if(!surClaude){ etat.textContent="Pas de connexion";
-        app.className="wrap"; app.replaceChildren(h("div",{class:"simple",style:"margin-top:30px"},card(h("h2",null,"Impossible de joindre nos comptes"),
+        app.className="wrap"; app.replaceChildren(h("div",{class:"simple ns-entree",style:"margin-top:30px"},card(illus("horsLigne"),h("h2",null,"Impossible de joindre nos comptes"),
           h("p",null,"Vérifiez que le téléphone est connecté à internet (wifi ou données mobiles), puis réessayez."),
           h("button",{class:"btn",style:"width:100%;min-height:52px",onclick(){ location.reload(); }},"Réessayer")))); return; }
     }

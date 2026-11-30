@@ -1,18 +1,20 @@
 # Nos sous — compta du foyer
 
-Petit outil de budget pour un couple : revenus, charges fixes de la maison, crédits,
-dépenses du mois, budgets par poste et conseils automatiques (taux d'endettement,
-reste à vivre, combien on peut encore dépenser par jour).
+Petite appli de budget pour notre famille : trois comptes (joint, Alexis, Eva), salaires, prélèvements,
+crédits, dépenses, dépenses régulières, livrets A des filles, prévision du compte sur 30 jours et plan
+pour sortir du découvert. Un mode simple (par défaut) et un mode complet.
 
-## Deux façons de l'utiliser
+## Comment ça marche
 
-1. **Page privée partagée (recommandé)** : la page publiée sur claude.ai, partagée
-   uniquement avec votre conjoint(e). Ce que l'un ajoute apparaît aussitôt chez l'autre.
-2. **En local** : ouvrez `index.html` dans un navigateur. Les chiffres restent dans ce
-   navigateur, sur cet appareil (pensez à « Exporter une sauvegarde »).
+- La page est publiée par **GitHub Pages** depuis ce dépôt (branche `main`, dossier racine).
+- Les chiffres ne sont **pas** dans ce dépôt : ils sont dans une base Supabase privée, accessible
+  uniquement avec le **code famille**.
+- Le lien partagé entre nous contient ce code après `#k=`. Il ne doit **jamais** être collé dans ce dépôt,
+  une issue, un commit ou un message public. Le dépôt est public.
+- Sans le code, la page affiche un écran « code famille ». Le bouton « Oublier le code sur cet appareil »
+  (Gérer → Prénoms et sauvegarde) l'efface d'un téléphone.
 
-## ⚠️ Confidentialité
+## Sauvegarde
 
-Ce dépôt est **public**. Il ne contient que le code, jamais vos chiffres.
-Ne déposez jamais ici une sauvegarde (`nos-sous-*.json`) ni un export `.csv` :
-le `.gitignore` les bloque par précaution.
+Gérer → Prénoms et sauvegarde → « Exporter une sauvegarde ». Ne déposez jamais ce fichier ici
+(le `.gitignore` bloque les exports `.json` et `.csv`).
