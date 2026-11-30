@@ -419,14 +419,15 @@ charges(){
   const tri=D.charges.slice().sort((a,b)=>(num(a.jour)||99)-(num(b.jour)||99));
   return h("div",{class:"card"},h("h2",null,"Charges fixes de la maison et du foyer"),
     h("p",{class:"muted"},"Indiquez le jour du prélèvement : il sert au calendrier. Une facture annuelle (taxe foncière, assurance) est ramenée au mois dans « Par mois » : c'est ce qu'il faut mettre de côté chaque mois. Astuce : ajoutez votre épargne de précaution comme charge « Épargne »."),
-    table(["Catégorie","Libellé","Fréquence","Jour","Mois",["Montant"],["Par mois"],""],
-      tri.map(c=>h("tr",null,h("td",null,c.categorie),h("td",null,c.libelle),h("td",null,c.frequence),celJour("charges",c),celMois("charges",c),
+    table(["Catégorie","Libellé","Qui paie","Fréquence","Jour","Mois",["Montant"],["Par mois"],""],
+      tri.map(c=>h("tr",null,h("td",null,c.categorie),h("td",null,c.libelle),h("td",null,qui(c.qui)),h("td",null,c.frequence),celJour("charges",c),celMois("charges",c),
         h("td",{class:"n"},eur(c.montant)),h("td",{class:"n"},eur(mensuel(c))),celActions("charges",c))),
-      h("tr",null,h("th",{colspan:6},"Total mensuel"),h("th",{class:"n"},eur(tot)),h("th"))),
-    formAjout([champ("Catégorie",sel("categorie",CATS_CHARGES)),champ("Libellé",inp("libelle","text",{required:true,placeholder:"Électricité"})),
+      h("tr",null,h("th",{colspan:7},"Total mensuel"),h("th",{class:"n"},eur(tot)),h("th"))),
+    h("p",{class:"muted"},["commun","p1","p2"].map(q=>`${qui(q)} : ${eur(D.charges.filter(c=>(c.qui||"commun")===q).reduce((s,c)=>s+mensuel(c),0))}`).join(" · ")+" par mois"),
+    formAjout([champ("Catégorie",sel("categorie",CATS_CHARGES)),champ("Libellé",inp("libelle","text",{required:true,placeholder:"Électricité"})),champ("Qui paie",sel("qui",qOpts(),"commun")),
       champ("Fréquence",sel("frequence",Object.keys(FREQ))),champ("Jour du prélèvement",inp("jour","number",{min:1,max:31,step:1,style:"width:90px"})),
       champ("Mois (si pas mensuel)",sel("mois",moisOpts(),1)),champ("Montant €",inp("montant","number",{required:true}))],
-      v=>ajouter("charges",{categorie:v.categorie,libelle:v.libelle.trim(),frequence:v.frequence,jour:Math.round(num(v.jour)),mois:+v.mois,montant:num(v.montant)})));
+      v=>ajouter("charges",{categorie:v.categorie,libelle:v.libelle.trim(),qui:v.qui,frequence:v.frequence,jour:Math.round(num(v.jour)),mois:+v.mois,montant:num(v.montant)})));
 },
 
 credits(){
@@ -437,16 +438,16 @@ credits(){
   const fins=D.credits.filter(c=>c.dateFin).sort((a,c)=>a.dateFin.localeCompare(c.dateFin));
   return [h("div",{class:"card"},h("h2",null,"Nos crédits"),
     h("p",{class:"muted"},"Du taux le plus cher au moins cher : c'est l'ordre dans lequel rembourser en avance si un jour il y a de l'argent en plus."),
-    table(["Crédit","Type","Jour",["Mensualité"],["Capital restant"],["Taux"],"Fin",["Mois restants"],["Reste à payer"],""],
-      tri.map(c=>{const mr=moisRestants(c.dateFin); return h("tr",null,h("td",null,c.libelle),h("td",null,c.type),celJour("credits",c),h("td",{class:"n"},eur(c.mensualite)),h("td",{class:"n"},eur(c.capitalRestant)),
+    table(["Crédit","Type","Qui paie","Jour",["Mensualité"],["Capital restant"],["Taux"],"Fin",["Mois restants"],["Reste à payer"],""],
+      tri.map(c=>{const mr=moisRestants(c.dateFin); return h("tr",null,h("td",null,c.libelle),h("td",null,c.type),h("td",null,qui(c.qui)),celJour("credits",c),h("td",{class:"n"},eur(c.mensualite)),h("td",{class:"n"},eur(c.capitalRestant)),
         h("td",{class:"n"},c.taux?String(c.taux).replace(".",",")+" %":"—"),h("td",null,c.dateFin||"—"),h("td",{class:"n"},mr==null?"—":String(mr)),
         h("td",{class:"n"},mr==null?"—":eur(mr*num(c.mensualite))),celActions("credits",c));}),
-      h("tr",null,h("th",{colspan:3},"Total"),h("th",{class:"n"},eur(totM)),h("th",{class:"n"},eur(totK)),h("th",{colspan:5}))),
+      h("tr",null,h("th",{colspan:4},"Total"),h("th",{class:"n"},eur(totM)),h("th",{class:"n"},eur(totK)),h("th",{colspan:5}))),
     h("p",null,"Taux d'endettement : ",h("b",{class:b.endettement>0.35?"bad":b.endettement>0.30?"warn":"good"},pct(b.endettement)),h("span",{class:"muted"}," (mensualités ÷ revenus réguliers ; repère bancaire : 35 % maximum)")),
-    formAjout([champ("Nom",inp("libelle","text",{required:true,placeholder:"Prêt maison"})),champ("Type",sel("type",["Immobilier","Auto","Consommation","Renouvelable","Travaux","Autre"])),
+    formAjout([champ("Nom",inp("libelle","text",{required:true,placeholder:"Prêt maison"})),champ("Type",sel("type",["Immobilier","Auto","Consommation","Renouvelable","Travaux","Autre"])),champ("Qui paie",sel("qui",qOpts(),"commun")),
       champ("Mensualité €",inp("mensualite","number",{required:true})),champ("Jour",inp("jour","number",{min:1,max:31,step:1,style:"width:80px"})),
       champ("Capital restant €",inp("capitalRestant","number")),champ("Taux %",inp("taux","number")),champ("Dernière échéance",inp("dateFin","month"))],
-      v=>ajouter("credits",{libelle:v.libelle.trim(),type:v.type,mensualite:num(v.mensualite),jour:Math.round(num(v.jour)),capitalRestant:num(v.capitalRestant),taux:num(v.taux),dateFin:v.dateFin||""}))),
+      v=>ajouter("credits",{libelle:v.libelle.trim(),type:v.type,qui:v.qui,mensualite:num(v.mensualite),jour:Math.round(num(v.jour)),capitalRestant:num(v.capitalRestant),taux:num(v.taux),dateFin:v.dateFin||""}))),
     h("div",{class:"card"},h("h2",null,"Quand des mensualités vont s'arrêter"),
       fins.length? h("ul",null,fins.map(c=>h("li",null,`${c.dateFin} : fin de « ${c.libelle} » → ${eur(c.mensualite)} de libérés chaque mois`)))
         : h("p",{class:"muted"},"Indiquez la date de dernière échéance de chaque crédit pour voir quand vous respirerez."))];
@@ -612,23 +613,34 @@ function carteEpargne(b){
 
 // ----- 7. Qui paie quoi -----
 function repartition(){
-  const r1=D.revenus.filter(r=>r.qui==="p1").reduce((s,r)=>s+mensuel(r),0);
-  const r2=D.revenus.filter(r=>r.qui==="p2").reduce((s,r)=>s+mensuel(r),0);
-  const rc=D.revenus.filter(r=>r.qui==="commun").reduce((s,r)=>s+mensuel(r),0);
-  const b=bilan(moisCourant());
+  const mois=moisCourant();
+  const rev=q=>D.revenus.filter(r=>(r.qui||"commun")===q).reduce((s,r)=>s+mensuel(r),0);
+  const paye=q=>D.charges.filter(c=>(c.qui||"commun")===q).reduce((s,c)=>s+mensuel(c),0)
+               +D.credits.filter(c=>(c.qui||"commun")===q&&creditActif(c,mois)).reduce((s,c)=>s+num(c.mensualite),0);
+  const r1=rev("p1"), r2=rev("p2"), rc=rev("commun");
   const budgets=CATS_DEP.reduce((s,c)=>s+num(D.budgets[c]),0);
-  const commun=b.charges+b.credits+budgets;
-  const besoin=Math.max(0,commun-rc);
-  if(!r1 && !r2) return h("div",{class:"card"},h("h2",null,"Qui paie quoi"),h("p",{class:"muted"},"Ajoutez vos deux salaires pour voir une répartition équitable des dépenses communes."));
+  const d1=paye("p1"), d2=paye("p2"), dc=paye("commun")+budgets;
+  const total=dc+d1+d2, besoin=Math.max(0,total-rc);
+  if(!r1 && !r2) return h("div",{class:"card"},h("h2",null,"Qui paie quoi"),h("p",{class:"muted"},"Ajoutez vos deux salaires (en choisissant « Qui ») pour voir une répartition équitable."));
   const part=r1+r2? r1/(r1+r2) : .5;
-  const p1=besoin*part, p2=besoin-p1;
+  const juste1=besoin*part, juste2=besoin-juste1;
+  const v1=juste1-d1, v2=juste2-d2;           // à verser sur le compte commun
+  const m1=besoin/2-d1, m2=besoin/2-d2;       // version moitié-moitié
+  const verse=v=>v>=0? eur(v) : "0 €";
+  const fiche=(nom,r,d,v,juste,m)=>{ const L=(l,val,cl="")=>h("div",{class:"row",style:"justify-content:space-between;padding-block:3px"},h("span",{class:"muted"},l),h("span",{class:"n "+cl,style:"white-space:nowrap"},val));
+    return h("div",{class:"kpi"},h("div",{style:"font:600 17px 'Space Grotesk',Inter,sans-serif;margin-bottom:6px"},nom),
+      L("Salaire",eur(r)),L("Paie déjà en direct",eur(d)),
+      h("div",{class:"row",style:"justify-content:space-between;padding-block:6px;border-block:1px solid var(--line);margin-block:4px"},h("b",null,"À verser au commun"),h("span",{class:"big",style:"font-size:24px"},verse(v))),
+      L("Il lui reste pour lui",eur(r-juste),r-juste<0?"bad":""),L("Si moitié-moitié, il verserait",verse(m))); };
+  const notes=[];
+  if(v1<0) notes.push(h("div",{class:"tip warn"},`${D.reglages.p1} paie déjà en direct ${eur(-v1)} de plus que sa part : ${D.reglages.p2} pourrait lui rembourser cette somme chaque mois.`));
+  if(v2<0) notes.push(h("div",{class:"tip warn"},`${D.reglages.p2} paie déjà en direct ${eur(-v2)} de plus que sa part : ${D.reglages.p1} pourrait lui rembourser cette somme chaque mois.`));
+  if(besoin>r1+r2) notes.push(h("div",{class:"tip bad"},"Les dépenses prévues dépassent vos deux salaires réunis : il faut revoir les budgets."));
   return h("div",{class:"card"},h("h2",null,"Qui paie quoi"),
-    h("p",{class:"muted small"},`Dépenses communes prévues : ${eur(commun)} par mois (charges + crédits + budgets)${rc?`, moins ${eur(rc)} de revenus communs (CAF…)`:""}. Il faut ${eur(besoin)} sur le compte commun.`),
-    table(["",["Salaire"],["Au prorata"],["Il lui reste"],["Moitié-moitié"],["Il lui reste"]],[
-      h("tr",null,h("td",null,D.reglages.p1),h("td",{class:"n"},eur(r1)),h("td",{class:"n"},h("b",null,eur(p1))),h("td",{class:"n"},eur(r1-p1)),h("td",{class:"n"},eur(besoin/2)),h("td",{class:"n "+(r1-besoin/2<0?"bad":"")},eur(r1-besoin/2))),
-      h("tr",null,h("td",null,D.reglages.p2),h("td",{class:"n"},eur(r2)),h("td",{class:"n"},h("b",null,eur(p2))),h("td",{class:"n"},eur(r2-p2)),h("td",{class:"n"},eur(besoin/2)),h("td",{class:"n "+(r2-besoin/2<0?"bad":"")},eur(r2-besoin/2)))]),
-    h("p",{class:"small muted"},`Au prorata : chacun verse ${pct(part)} / ${pct(1-part)}, soit la même part de son salaire. C'est la méthode la plus juste quand les salaires sont différents.`),
-    besoin>r1+r2? h("div",{class:"tip bad"},"Les dépenses communes prévues dépassent vos deux salaires réunis : il faut revoir les budgets.") : null);
+    h("p",{class:"muted small"},`Dépenses du foyer : ${eur(total)} par mois (charges + crédits + budgets), dont ${eur(dc)} payés par le compte commun, ${eur(d1)} par ${D.reglages.p1} et ${eur(d2)} par ${D.reglages.p2} en direct${rc?`. Les revenus communs (CAF…) en couvrent ${eur(rc)}`:""}. Choisissez « Qui paie » dans Charges fixes et Crédits.`),
+    h("div",{class:"grid",style:"margin-block:12px"},fiche(D.reglages.p1,r1,d1,v1,juste1,m1),fiche(D.reglages.p2,r2,d2,v2,juste2,m2)),
+    h("p",{class:"small muted"},`Au prorata des salaires (${pct(part)} / ${pct(1-part)}) : chacun consacre la même part de son salaire au foyer. Ce qu'il paie déjà en direct est déduit de son versement au compte commun.`),
+    notes);
 }
 
 function conseils(b){
@@ -705,8 +717,8 @@ fab.onclick=()=>ouvrirSaisie();
 const SCHEMAS={
   revenus:[["libelle","Libellé","text"],["qui","Qui","qui"],["frequence","Fréquence","freq"],["jour","Jour de versement","jour"],["mois","Mois (si pas mensuel)","mois"],["montant","Montant €","num"]],
   ponctuels:[["date","Date","date"],["libelle","Libellé","text"],["qui","Qui","qui"],["montant","Montant €","num"]],
-  charges:[["categorie","Catégorie","catCharge"],["libelle","Libellé","text"],["frequence","Fréquence","freq"],["jour","Jour du prélèvement","jour"],["mois","Mois (si pas mensuel)","mois"],["montant","Montant €","num"]],
-  credits:[["libelle","Nom","text"],["type","Type","typeCredit"],["mensualite","Mensualité €","num"],["jour","Jour du prélèvement","jour"],["capitalRestant","Capital restant €","num"],["taux","Taux %","num"],["dateFin","Dernière échéance","month"]],
+  charges:[["categorie","Catégorie","catCharge"],["libelle","Libellé","text"],["qui","Qui paie","qui"],["frequence","Fréquence","freq"],["jour","Jour du prélèvement","jour"],["mois","Mois (si pas mensuel)","mois"],["montant","Montant €","num"]],
+  credits:[["libelle","Nom","text"],["type","Type","typeCredit"],["qui","Qui paie","qui"],["mensualite","Mensualité €","num"],["jour","Jour du prélèvement","jour"],["capitalRestant","Capital restant €","num"],["taux","Taux %","num"],["dateFin","Dernière échéance","month"]],
   depenses:[["date","Date","date"],["categorie","Catégorie","catDep"],["libelle","Libellé","text"],["qui","Qui","qui"],["montant","Montant €","num"]]
 };
 const TITRES={revenus:"Modifier le revenu",ponctuels:"Modifier la rentrée",charges:"Modifier la charge",credits:"Modifier le crédit",depenses:"Modifier la dépense"};
