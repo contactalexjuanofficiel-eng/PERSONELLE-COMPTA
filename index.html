@@ -19,6 +19,7 @@
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 .wrap{max-width:1500px;margin:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 header{background:var(--accent);color:#fff;padding-block:14px}
@@ -83,7 +84,7 @@ details>.in{padding:0 16px 16px}
 .moisnav b{font:600 20px "Space Grotesk",Inter,sans-serif;text-transform:capitalize}
 .moisnav button{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:22px;cursor:pointer}
 .onglets{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
-.onglets .wrap{display:grid;grid-template-columns:repeat(5,1fr);align-items:end}
+.onglets .wrap{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;align-items:end}
 .onglets button{border:0;background:none;color:var(--muted);font:600 12px Inter,sans-serif;padding:8px 2px 10px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
 .onglets button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8}
 .onglets button.on{color:var(--accent)}
@@ -94,6 +95,20 @@ details>.in{padding:0 16px 16px}
 .feuille form{display:grid;gap:10px}
 .feuille label input,.feuille label select{width:100%}
 .feuille input.montant{width:100%;font:700 32px "Space Grotesk",Inter,sans-serif;text-align:center;padding:10px}
+/* Mode simple */
+.modebtn{border:1px solid rgba(255,255,255,.6);background:transparent;color:#fff;border-radius:20px;padding:7px 14px;font:600 14px Inter,sans-serif;cursor:pointer}
+.simple{max-width:640px;margin:0 auto}
+.simple .etat-mois{border-radius:20px;padding:22px;color:#fff;margin-bottom:14px}
+.simple .etat-mois.vert{background:#0f7a43}.simple .etat-mois.orange{background:#a35d00}.simple .etat-mois.rouge{background:#b3261e}
+.simple .etat-mois.gris{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.simple .phrase{font:700 clamp(22px,5vw,28px)/1.25 "Space Grotesk",Inter,sans-serif}
+.simple .sous{font-size:17px;margin-top:8px;opacity:.95}
+.simple .grosnb{font:700 clamp(40px,10vw,56px)/1.05 "Space Grotesk",Inter,sans-serif;white-space:nowrap}
+.simple .gros{display:block;width:100%;min-height:64px;font:700 19px Inter,sans-serif;border-radius:16px;margin-bottom:12px;cursor:pointer}
+.simple .card{padding:20px}
+.simple .ligne{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:17px}
+.simple .ligne:last-child{border-bottom:0}
+.simple .ligne b{white-space:nowrap}
 /* Accueil façon appli bancaire */
 .hero{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));margin-bottom:14px}
 .compte{border-radius:20px;padding:20px;color:#fff;background:linear-gradient(135deg,#1747f0 0%,#0b2a9e 100%);box-shadow:0 8px 24px rgba(18,64,224,.25);display:flex;flex-direction:column;gap:6px;min-height:200px}
@@ -135,8 +150,9 @@ details>.in{padding:0 16px 16px}
 @media(max-width:420px){.big{font-size:26px}.voyant .titre{font-size:21px}}
 </style>
 
-<header><div class="wrap">
-  <h1>Nos sous</h1><div class="etat" id="etat">Chargement…</div>
+<header><div class="wrap row between">
+  <div><h1>Nos sous</h1><div class="etat" id="etat">Chargement…</div></div>
+  <button class="modebtn" id="modebtn" type="button">Mode complet</button>
 </div></header>
 <main class="wrap" id="app"></main>
 <nav class="onglets" id="tabs"><div class="wrap">
@@ -145,6 +161,7 @@ details>.in{padding:0 16px 16px}
   <button data-t="plus" class="plus" aria-label="Ajouter une dépense"><span class="rond">+</span><span class="lab">Dépense</span></button>
   <button data-t="depenses"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>Dépenses</button>
   <button data-t="epargne"><svg viewBox="0 0 24 24"><path d="M5 11a7 6 0 0 1 13-2h2v4l-2 1v3h-3v-2h-5v2H7v-3a6 6 0 0 1-2-3zM15 9h.01"/></svg>Épargne</button>
+  <button data-t="complet"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Tout voir</button>
 </div></nav>
 <div id="saisie"></div>
 
@@ -484,11 +501,56 @@ depenses(){
       liste.length? liste.map(d=>item(d.libelle||d.categorie,`${dateLisible(d.date)} · ${d.categorie} · ${qui(d.qui)}`,eur(d.montant),"",actions("depenses",d)))
         : h("p",{class:"muted"},"Aucune dépense notée. Utilisez le bouton + en bas.")),
     carteClopes(false,mois),
-    bloc("compar","Par rapport au mois d'avant",null,comparaison(mois)),
-    bloc("limites","Nos limites par catégorie",null,limites(mois))];
+    mode==="simple"?null:bloc("compar","Par rapport au mois d'avant",null,comparaison(mois)),
+    mode==="simple"?null:bloc("limites","Nos limites par catégorie",null,limites(mois))];
 },
 
-epargne(){ return [carteLivrets(), carteCoussin()]; }
+epargne(){ return [carteLivrets(), carteCoussin()]; },
+
+simple(){
+  const p=prevision(), out=[];
+  const quand=d=>`le ${jourSemaine(d)} ${d.getDate()} ${MOIS[d.getMonth()]}`;
+  // 1. La grande phrase
+  if(!p){
+    const f=formSoldeSimple();
+    out.push(h("div",{class:"etat-mois gris"},h("div",{class:"phrase"},"Pour commencer : combien il y a sur le compte ?"),
+      h("div",{class:"sous"},"Regardez votre appli de banque et tapez le montant. Mettez un « - » devant si vous êtes dans le rouge."),f));
+  } else {
+    const lim=p.aut? -p.aut : 0, premier=p.pts.find(x=>x.s<lim);
+    const phrase = p.niveau==="vert"? "Ça va : le compte reste au-dessus de zéro."
+      : p.niveau==="orange"? (p.aut? "On sera dans le rouge, mais sans dépasser la limite de la banque." : "On sera un peu dans le rouge.")
+      : premier===p.pts[0]? (p.aut? "Attention : on dépasse déjà la limite de la banque." : "Attention : le compte est déjà dans le rouge.")
+      : p.aut? `Attention : ${quand(premier.d)}, on dépassera la limite de la banque.` : `Attention : ${quand(premier.d)}, le compte passera dans le rouge.`;
+    out.push(h("div",{class:"etat-mois "+p.niveau},h("div",{class:"phrase"},phrase),
+      h("div",{class:"sous"},"Sur le compte aujourd'hui : ",h("b",null,eur0(p.soldeAuj))),
+      p.niveau!=="vert"? h("div",{class:"sous"},`Au plus bas : ${eur0(p.min.s)}, ${quand(p.min.d)}.`) : null));
+    // 2. Combien on peut dépenser
+    const ok=p.parJour>=1;
+    out.push(card(h("div",{class:"muted",style:"font-size:17px"},"Pour les courses, l'essence, tout le reste, on peut dépenser :"),
+      h("div",{class:"grosnb "+(ok?"good":"bad"),style:"margin-block:6px"},ok? eur0(p.parJour)+" par jour" : "0 € en plus"),
+      h("div",{style:"font-size:17px"},ok? (p.aut?"sans dépasser la limite de la banque.":"sans passer dans le rouge.") : "On évite toutes les dépenses qui ne sont pas urgentes.")));
+  }
+  // 3. Les deux gros boutons
+  if(!lectureSeule){
+    const f=h("div",{class:"card",hidden:true},h("div",{style:"font-size:17px;margin-bottom:6px"},"Combien il y a sur le compte ? (regardez votre appli de banque)"),formSoldeSimple());
+    out.push(h("button",{class:"btn gros",onclick(){ ouvrirSaisie(); }},"J'ai dépensé de l'argent"));
+    if(p) out.push(h("button",{class:"btn ghost gros",onclick(){ f.hidden=!f.hidden; }},"J'ai regardé le compte"),f);
+  }
+  // 4. Ce qui va partir bientôt
+  if(p){
+    const proch=[]; for(const pt of p.pts) for(const o of pt.ops) if(proch.length<5) proch.push([pt.d,o]);
+    out.push(card(h("h2",null,"Les prochains jours"),
+      proch.length? proch.map(([d,o])=>h("div",{class:"ligne"},h("span",null,`Le ${d.getDate()} : ${o.libelle}`),h("b",{class:o.montant>0?"good":""},o.montant>0? "+"+eur0(o.montant)+" arrive" : eur0(-o.montant)+" part")))
+        : h("p",{class:"muted"},"Rien de prévu.")));
+  }
+  // 5. Clopes et livrets, en une ligne chacun
+  const mois=moisCourant(), cl=somme(depMois(mois).filter(d=>d.categorie==="Clopes"));
+  const lignes=[h("div",{class:"ligne"},h("span",null,"Clopes ce mois-ci"),h("b",null,eur0(cl)))];
+  for(const l of D.livrets) lignes.push(h("div",{class:"ligne"},h("span",null,"Livret A de "+l.prenom),h("b",null,eur0(soldeLivret(l)))));
+  out.push(card(lignes,lectureSeule?null:h("button",{class:"btn ghost small",style:"margin-top:8px",onclick:ajouterPaquet},"+1 paquet de clopes")));
+  out.push(h("button",{class:"btn ghost gros",onclick(){ changerMode("complet"); }},"Voir tous les détails"));
+  return h("div",{class:"simple"},out);
+}
 };
 
 // ----- Petits blocs -----
@@ -499,6 +561,14 @@ function formSolde(){
     async v=>{ const montant=num(v.montant); message="Solde enregistré.";
       await ajouter("releves",{date:v.date,montant});
       majConfig({banque:{montant,date:v.date}}); },"Enregistrer");
+}
+function formSoldeSimple(){
+  if(lectureSeule) return null;
+  const i=h("input",{type:"number",step:"0.01",inputmode:"decimal",placeholder:"ex. -180",id:"s-solde",style:"font-size:24px;width:100%;text-align:center"});
+  const f=h("form",{style:"display:grid;gap:10px;margin-top:12px"},i,h("button",{class:"btn",type:"submit",style:"min-height:52px;font-size:17px"},"Valider"));
+  f.onsubmit=async ev=>{ ev.preventDefault(); if(i.value==="") { i.focus(); return; } const montant=num(i.value); message="Merci, c'est noté.";
+    await ajouter("releves",{date:aujIso,montant}); majConfig({banque:{montant,date:aujIso}}); };
+  return f;
 }
 function formDecouvert(){
   const b=B();
@@ -886,14 +956,22 @@ function ouvrirEdition(liste,x){
 // ================= Affichage =================
 const app=document.getElementById("app");
 let enAttente=false;
-function aller(t){ onglet=t; render(true); window.scrollTo(0,0); }
+let mode="simple"; try{ mode=localStorage.getItem("nos-sous-mode")||"simple"; }catch(e){}
+function changerMode(m){ mode=m; try{ localStorage.setItem("nos-sous-mode",m); }catch(e){} onglet="accueil"; render(true); window.scrollTo(0,0); }
+document.getElementById("modebtn").onclick=()=>changerMode(mode==="simple"?"complet":"simple");
+function aller(t){ if(t==="complet"){ changerMode("complet"); return; } onglet=t; render(true); window.scrollTo(0,0); }
 function render(force){
   const a=document.activeElement;
   if(!force && a && app.contains(a) && a.matches("input,select") && a.value){ enAttente=true; return; }
   enAttente=false; majDate();
   document.querySelectorAll("#tabs button[data-t]").forEach(b=>b.classList.toggle("on",b.dataset.t===onglet));
   document.querySelector('#tabs [data-t="plus"]').hidden=lectureSeule;
-  const contenu=[VUES[onglet]()].flat(3).filter(Boolean);
+  for(const t of ["banque","epargne"]) document.querySelector(`#tabs [data-t="${t}"]`).hidden=mode==="simple";
+  document.querySelector('#tabs [data-t="complet"]').hidden=mode!=="simple";
+  document.getElementById("modebtn").textContent=mode==="simple"?"Mode complet":"Mode simple";
+  if(mode==="simple" && !["accueil","depenses"].includes(onglet)) onglet="accueil";
+  const vue=(mode==="simple"&&onglet==="accueil")? VUES.simple : VUES[onglet];
+  const contenu=[vue()].flat(3).filter(Boolean);
   if(message) contenu.unshift(h("div",{class:"notice"},message));
   app.className="wrap v-"+onglet; app.replaceChildren(...contenu); message="";
 }
