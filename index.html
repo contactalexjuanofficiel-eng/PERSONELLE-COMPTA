@@ -309,12 +309,15 @@ const depMois = (mois,jourMax=31) => D.depenses.filter(d=>(d.date||"").slice(0,7
 const somme = (arr,f=x=>num(x.montant)) => arr.reduce((s,x)=>s+f(x),0);
 const parCat = deps => { const o={}; for(const d of deps) o[d.categorie]=(o[d.categorie]||0)+num(d.montant); return o; };
 const soldeLivret = l => num(l.soldeDepart)+somme(D.versements.filter(v=>v.livretId===l.id));
-const versementFait = (l,mois) => D.versements.some(v=>v.livretId===l.id && (v.date||"").slice(0,7)===mois && num(v.montant)>0);
+// Qui verse quoi sur un livret : liste de {compte, montant, jour}. Ancien format : un seul virement depuis le compte joint.
+const sourcesLivret = l => Array.isArray(l.sources)? l.sources.filter(x=>num(x.montant)>0) : (num(l.versementMensuel)>0? [{compte:"commun",montant:num(l.versementMensuel),jour:l.jour}] : []);
+const mensuelLivret = l => somme(sourcesLivret(l));
+const versementFait = (l,mois,compte) => D.versements.some(v=>v.livretId===l.id && (v.date||"").slice(0,7)===mois && num(v.montant)>0 && (!compte || (v.compte||"commun")===compte));
 
 // Vue « mois type » (montants ramenés au mois) — pour l'équilibre du budget
 function bilan(mois){
   const revFixes=somme(D.revenus,mensuel);
-  const charges=somme(D.charges,mensuel)+somme(D.livrets,l=>num(l.versementMensuel));
+  const charges=somme(D.charges,mensuel)+somme(D.livrets,mensuelLivret);
   const credits=somme(D.credits.filter(c=>creditActif(c,mois)),c=>num(c.mensualite));
   const revHorsAides=somme(D.revenus.filter(r=>r.qui!=="commun"),mensuel);
   return {revFixes,charges,credits,resteApres:revFixes-charges-credits,
@@ -330,7 +333,8 @@ function prevusLe(dt,c){
   for(const r of D.revenus) if(ok(r)&&tombe(r,m)&&J(r)===d) out.push({libelle:r.libelle,montant:num(r.montant),type:"Rentrée",sansJour:!r.jour,compte:compteDe(r)});
   for(const x of D.charges) if(ok(x)&&tombe(x,m)&&J(x)===d) out.push({libelle:x.libelle,montant:-num(x.montant),type:"Prélèvement",src:x,sansJour:!x.jour,compte:compteDe(x)});
   for(const x of D.credits) if(ok(x)&&creditActif(x,mstr)&&J(x)===d) out.push({libelle:x.libelle,montant:-num(x.mensualite),type:"Crédit",src:x,sansJour:!x.jour,compte:compteDe(x)});
-  for(const l of D.livrets) if((!c||c==="commun")&&num(l.versementMensuel)>0&&J(l)===d&&!versementFait(l,mstr)) out.push({libelle:"Virement livret A de "+l.prenom,montant:-num(l.versementMensuel),type:"Livret A",sansJour:!l.jour,compte:"commun"});
+  for(const l of D.livrets) for(const sv of sourcesLivret(l)) if((!c||sv.compte===c)&&J(sv)===d&&!versementFait(l,mstr,sv.compte))
+    out.push({libelle:"Virement livret A de "+l.prenom,montant:-num(sv.montant),type:"Livret A",sansJour:!sv.jour,compte:sv.compte});
   for(const x of D.ponctuels) if(ok(x)&&x.date===ds) out.push({libelle:x.libelle,montant:num(x.montant),type:"Rentrée exceptionnelle",compte:compteDe(x)});
   if(c) for(const v of D.virements) if(J(v)===d){
     if(v.de===c) out.push({libelle:`Virement vers ${nomCompte(v.vers).replace("Compte ","le compte ")}`,montant:-num(v.montant),type:"Virement",compte:c});
@@ -341,7 +345,7 @@ function prevusLe(dt,c){
 function notesLe(ds,c){
   const out=[];
   for(const d of D.depenses) if(d.date===ds && (!c||compteDe(d)===c)) out.push({libelle:d.libelle||d.categorie,montant:-num(d.montant),type:d.categorie,compte:compteDe(d)});
-  if(!c||c==="commun") for(const v of D.versements) if(v.date===ds){ const l=D.livrets.find(l=>l.id===v.livretId); out.push({libelle:(num(v.montant)>=0?"Versement livret A de ":"Retrait livret A de ")+(l?l.prenom:"?"),montant:-num(v.montant),type:"Livret A",compte:"commun"}); }
+  for(const v of D.versements) if(v.date===ds && (!c||(v.compte||"commun")===c)){ const l=D.livrets.find(l=>l.id===v.livretId); out.push({libelle:(num(v.montant)>=0?"Versement livret A de ":"Retrait livret A de ")+(l?l.prenom:"?"),montant:-num(v.montant),type:"Livret A",compte:v.compte||"commun"}); }
   return out;
 }
 // Dépenses de la vie courante estimées par jour, pour un compte (courses, essence, clopes…)
@@ -798,7 +802,7 @@ function carteLivretsResume(){
   const mois=moisCourant();
   return card(h("h2",null,"Livrets A des filles"),
     D.livrets.length? D.livrets.map(l=>{ const ce=somme(D.versements.filter(v=>v.livretId===l.id&&(v.date||"").slice(0,7)===mois));
-        return item(l.prenom,ce?`versé ce mois : ${eur0(ce)}`:(num(l.versementMensuel)?`${eur0(l.versementMensuel)} prévus le ${l.jour||1}`:"pas de versement ce mois"),eur0(soldeLivret(l))); })
+        const M=mensuelLivret(l); return item(l.prenom,ce?`versé ce mois : ${eur0(ce)}`+(M>ce?` sur ${eur0(M)}`:""):(M?`${eur0(M)} prévus chaque mois`:"pas de virement prévu"),eur0(soldeLivret(l))); })
       : h("p",{class:"muted"},"Ajoutez les livrets de vos filles dans l'onglet Épargne."),
     h("button",{class:"lien",onclick(){ aller("epargne"); }},"Ouvrir Épargne →"));
 }
@@ -806,28 +810,55 @@ function carteLivrets(){
   const an=String(auj.getFullYear()), mois=moisCourant();
   const blocs=D.livrets.map(l=>{
     const solde=soldeLivret(l), vs=D.versements.filter(v=>v.livretId===l.id).sort((a,b)=>b.date.localeCompare(a.date));
-    const annee=somme(vs.filter(v=>v.date.startsWith(an))), obj=num(l.objectif), M=num(l.versementMensuel);
+    const annee=somme(vs.filter(v=>v.date.startsWith(an))), obj=num(l.objectif), src=sourcesLivret(l), M=mensuelLivret(l);
     const interets=solde*LIVRET_TAUX/100 + M*LIVRET_TAUX/100*6;
-    const f=h("form",{class:"row",style:"margin-top:10px"},h("input",{type:"number",step:"0.01",inputmode:"decimal",name:"m",value:M||"",placeholder:"20",style:"width:100px","aria-label":"Montant",id:"v-"+l.id}),
-      h("button",{class:"btn small",type:"submit",value:"+"},"Versement fait"),h("button",{class:"btn ghost small",type:"submit",value:"-"},"Retrait"));
-    f.onsubmit=async ev=>{ ev.preventDefault(); const v=Math.abs(num(new FormData(f).get("m"))); if(!v) return;
+    // Les virements prévus, chacun avec son bouton « fait ce mois-ci »
+    const lignes=src.map(sv=>{ const fait=versementFait(l,mois,sv.compte);
+      return item(`${qui(sv.compte)} : ${eur0(sv.montant)} par mois`,`le ${num(sv.jour)>=1?sv.jour:"?"} · depuis le ${nomCompte(sv.compte).replace("Compte ","compte ")}`+(fait?" · fait ce mois-ci ✓":""),"",
+        "",lectureSeule||fait?null:h("div",{class:"a"},h("button",{class:"mod",type:"button",onclick:async()=>{
+          if(await ajouter("versements",{livretId:l.id,compte:sv.compte,date:aujIso,montant:num(sv.montant)})){ message=`${eur(sv.montant)} versés par ${qui(sv.compte)} sur le livret de ${l.prenom}. Bravo !`; render(true); } }},"C'est fait ce mois-ci"))); });
+    // Éditeur « qui verse quoi »
+    const editeur=h("div",{hidden:true});
+    const remplirEditeur=()=>{
+      const rows=(src.length?src:[{compte:"p1",montant:"",jour:""}]).map(x=>({...x}));
+      const box=h("div");
+      const dessiner=()=>box.replaceChildren(...rows.map((r,k)=>{ const sc=sel("c"+k,qOpts(),r.compte); sc.onchange=()=>r.compte=sc.value;
+        const im=h("input",{type:"number",step:"0.01",inputmode:"decimal",value:r.montant,placeholder:"€",style:"width:90px","aria-label":"Montant"}); im.oninput=()=>r.montant=im.value;
+        const ij=h("input",{type:"number",min:"1",max:"31",step:"1",inputmode:"numeric",value:r.jour||"",placeholder:"jour",style:"width:80px","aria-label":"Jour"}); ij.oninput=()=>r.jour=ij.value;
+        return h("div",{class:"row",style:"margin-bottom:8px;align-items:flex-end"},champ("Depuis",sc),champ("Montant (€)",im),champ("Le",ij),
+          h("button",{class:"del",type:"button",onclick(){ rows.splice(k,1); dessiner(); }},"Retirer")); }));
+      dessiner();
+      editeur.replaceChildren(h("div",{class:"tip info"},h("b",null,"Qui verse quoi chaque mois ?"),box,
+        h("div",{class:"row"},h("button",{class:"btn ghost small",type:"button",onclick(){ rows.push({compte:"p2",montant:"",jour:""}); dessiner(); }},"+ Ajouter un virement"),
+          h("button",{class:"btn small",type:"button",onclick:async()=>{ const sources=rows.filter(r=>num(r.montant)>0).map(r=>({compte:r.compte,montant:num(r.montant),jour:Math.round(num(r.jour))||0}));
+            message="Virements du livret enregistrés."; await modifier("livrets",l.id,{sources,versementMensuel:0}); render(true); }},"Enregistrer"))));
+    };
+    const f=h("form",{class:"row",style:"margin-top:10px;align-items:flex-end"},
+      champ("Autre versement (€)",h("input",{type:"number",step:"0.01",inputmode:"decimal",name:"m",placeholder:"20",style:"width:100px",id:"v-"+l.id})),
+      champ("Depuis",sel("compte",qOpts(),src[0]?src[0].compte:"commun")),
+      h("button",{class:"btn ghost small",type:"submit",value:"+"},"Versement"),h("button",{class:"btn ghost small",type:"submit",value:"-"},"Retrait"));
+    f.onsubmit=async ev=>{ ev.preventDefault(); const fd=new FormData(f), v=Math.abs(num(fd.get("m"))); if(!v) return;
       const sens=ev.submitter&&ev.submitter.value==="-"?-1:1;
-      if(await ajouter("versements",{livretId:l.id,date:aujIso,montant:sens*v})){ message=sens>0?`${eur(v)} versés sur le livret de ${l.prenom}. Bravo !`:"Retrait noté."; render(true); } };
+      if(await ajouter("versements",{livretId:l.id,compte:fd.get("compte"),date:aujIso,montant:sens*v})){ message=sens>0?`${eur(v)} versés sur le livret de ${l.prenom}. Bravo !`:"Retrait noté."; render(true); } };
     return card(h("div",{class:"row between"},h("h2",{style:"margin:0"},"Livret A de "+l.prenom),actions("livrets",l)),
       h("div",{class:"big",style:"margin-top:6px"},eur(solde)),
       obj? [h("div",{class:"bar",style:"margin-top:8px"},h("i",{class:"ok",style:"width:"+Math.min(100,solde/obj*100)+"%"})),h("div",{class:"muted small"},`Objectif : ${eur0(obj)}`+(solde<obj&&M?` · atteint dans environ ${Math.ceil((obj-solde)/M)} mois`:""))] : null,
-      h("p",{class:"small"},`Versé en ${an} : ${eur0(annee)}`+(M?` · virement prévu : ${eur0(M)} le ${l.jour||1} de chaque mois${versementFait(l,mois)?" (fait ce mois-ci ✓)":""}`:"")),
+      h("h3",null,M?`Virements prévus chaque mois : ${eur0(M)}`:"Aucun virement prévu"),
+      lignes,
+      lectureSeule?null:h("button",{class:"btn ghost small",style:"margin-top:6px",onclick(){ if(editeur.hidden) remplirEditeur(); editeur.hidden=!editeur.hidden; }},"Changer qui verse quoi"),
+      editeur,
+      h("p",{class:"small"},`Versé en ${an} : ${eur0(annee)}`),
       h("p",{class:"muted small"},`Intérêts estimés : environ ${eur(interets)} par an (taux ${String(LIVRET_TAUX).replace(".",",")} %, sans impôt). Ils sont ajoutés au 31 décembre.`),
       lectureSeule?null:f,
-      vs.length? bloc("hist-"+l.id,"Historique",vs.length+" mouvement(s)",vs.slice(0,12).map(v=>item(dateLisible(v.date),num(v.montant)>=0?"versement":"retrait",signe(num(v.montant)),num(v.montant)>=0?"good":"bad",lectureSeule?null:h("div",{class:"a"},btnDel("versements",v.id))))) : null);
+      vs.length? bloc("hist-"+l.id,"Historique",vs.length+" mouvement(s)",vs.slice(0,12).map(v=>item(dateLisible(v.date),`${num(v.montant)>=0?"versement":"retrait"} · ${qui(v.compte||"commun")}`,signe(num(v.montant)),num(v.montant)>=0?"good":"bad",lectureSeule?null:h("div",{class:"a"},btnDel("versements",v.id))))) : null);
   });
   return [h("h2",null,"Livrets A des filles"),
-    h("p",{class:"muted small"},"Le virement mensuel prévu est compté dans la prévision de la Banque. Quand il est fait, appuyez sur « Versement fait ». Astuce : un versement fait avant le 15 rapporte dès le 16 (règle des quinzaines)."),
+    h("p",{class:"muted small"},"Chaque virement prévu est retiré du bon compte dans la prévision. Quand il est fait, appuyez sur « C'est fait ce mois-ci ». Astuce : un versement fait avant le 15 rapporte dès le 16 (règle des quinzaines)."),
     blocs,
     lectureSeule?null:card(h("h2",null,"Ajouter un livret"),formAjout([champ("Prénom",inp("prenom","text",{required:true})),champ("Solde actuel (€)",inp("soldeDepart","number")),
-      champ("Virement mensuel prévu (€)",inp("versementMensuel","number",{placeholder:"ex. 20"})),champ("Jour du virement",inp("jour","number",{min:1,max:31,step:1,style:"width:90px"})),
+      champ("Virement de",sel("compte",qOpts(),"commun")),champ("Montant par mois (€)",inp("versementMensuel","number",{placeholder:"ex. 10"})),champ("Le",inp("jour","number",{min:1,max:31,step:1,style:"width:80px"})),
       champ("Objectif (€)",inp("objectif","number",{placeholder:"facultatif"}))],
-      v=>ajouter("livrets",{prenom:v.prenom.trim(),soldeDepart:num(v.soldeDepart),versementMensuel:num(v.versementMensuel),jour:Math.round(num(v.jour)),objectif:num(v.objectif)})))];
+      v=>ajouter("livrets",{prenom:v.prenom.trim(),soldeDepart:num(v.soldeDepart),sources:num(v.versementMensuel)>0?[{compte:v.compte,montant:num(v.versementMensuel),jour:Math.round(num(v.jour))||0}]:[],objectif:num(v.objectif)})))];
 }
 // ----- Coussin pour les imprévus -----
 function carteCoussin(){
@@ -923,11 +954,12 @@ function nosComptes(){
 function repartition(){
   const mois=moisCourant();
   const rev=q=>somme(D.revenus.filter(r=>(r.qui||"commun")===q),mensuel);
-  const paye=q=>somme(D.charges.filter(c=>(c.qui||"commun")===q),mensuel)+somme(D.credits.filter(c=>(c.qui||"commun")===q&&creditActif(c,mois)),c=>num(c.mensualite));
+  const livretsDe=q=>somme(D.livrets.flatMap(sourcesLivret).filter(x=>x.compte===q));
+  const paye=q=>somme(D.charges.filter(c=>(c.qui||"commun")===q),mensuel)+somme(D.credits.filter(c=>(c.qui||"commun")===q&&creditActif(c,mois)),c=>num(c.mensualite))+livretsDe(q);
   const r1=rev("p1"), r2=rev("p2"), rc=rev("commun");
   const lim=CATS_DEP.reduce((s,c)=>s+num(D.budgets[c]),0), prec=somme(depMois(moisDecal(mois,-1)));
-  const vie=lim||prec, livrets=somme(D.livrets,l=>num(l.versementMensuel));
-  const d1=paye("p1"), d2=paye("p2"), dc=paye("commun")+vie+livrets, total=dc+d1+d2, besoin=Math.max(0,total-rc);
+  const vie=lim||prec;
+  const d1=paye("p1"), d2=paye("p2"), dc=paye("commun")+vie, total=dc+d1+d2, besoin=Math.max(0,total-rc);
   if(!r1&&!r2) return h("p",{class:"muted"},"Indiquez pour qui est chaque salaire (dans « Ce qui rentre ») pour voir la répartition.");
   const part=r1/(r1+r2), j1=besoin*part, j2=besoin-j1, v1=j1-d1, v2=j2-d2;
   const fiche=(nom,r,d,v,j)=>card(h("div",{style:"font-weight:700;margin-bottom:4px"},nom),
@@ -1041,7 +1073,7 @@ const SCHEMAS={
   credits:[["libelle","Nom","text"],["type","Type","typeCredit"],["qui","Payé par","qui"],["mensualite","Mensualité (€)","num"],["jour","Jour du prélèvement","jour"],["capitalRestant","Reste à rembourser (€)","num"],["taux","Taux (%)","num"],["dateFin","Dernière échéance","month"]],
   depenses:[["date","Date","date"],["categorie","Catégorie","catDep"],["libelle","Libellé","text"],["qui","Payé avec","qui"],["montant","Montant (€)","num"]],
   virements:[["libelle","Libellé (facultatif)","text"],["de","Depuis","compte"],["vers","Vers","compte"],["montant","Montant (€)","num"],["jour","Jour du virement","jour"]],
-  livrets:[["prenom","Prénom","text"],["soldeDepart","Solde de départ (€)","num"],["versementMensuel","Virement mensuel prévu (€)","num"],["jour","Jour du virement","jour"],["objectif","Objectif (€)","num"]]
+  livrets:[["prenom","Prénom","text"],["soldeDepart","Solde de départ (€)","num"],["objectif","Objectif (€)","num"]]
 };
 const TITRES={virements:"Modifier le virement",revenus:"Modifier ce qui rentre",ponctuels:"Modifier l'argent exceptionnel",charges:"Modifier le prélèvement",credits:"Modifier le crédit",depenses:"Modifier la dépense",livrets:"Modifier le livret"};
 function ouvrirEdition(liste,x){
