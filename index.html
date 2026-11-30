@@ -59,6 +59,10 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
 .del{border:0;background:transparent;color:var(--muted);cursor:pointer;font:600 13px Inter,sans-serif;padding:6px 8px;border-radius:6px;white-space:nowrap}
 .del:hover{color:var(--bad)}
 .del.arm{background:var(--bad);color:#fff}
+.mod{border:0;background:transparent;color:var(--accent);cursor:pointer;font:600 13px Inter,sans-serif;padding:6px 8px;border-radius:6px;white-space:nowrap}
+.mod:hover{background:var(--zone)}
+.feuille form{display:grid;gap:10px}
+.feuille label input,.feuille label select{width:100%}
 .bar{min-width:70px;height:12px;background:var(--zone);border-radius:6px;overflow:hidden}
 .bar>i{display:block;height:100%;background:var(--accent)}
 .bar>i.over{background:var(--bad)}
@@ -394,7 +398,7 @@ revenus(){
     h("div",{class:"card"},h("h2",null,"Revenus réguliers"),
       table(["Libellé","Qui","Fréquence","Jour","Mois",["Montant"],["Par mois"],""],
         D.revenus.map(r=>h("tr",null,h("td",null,r.libelle),h("td",null,qui(r.qui)),h("td",null,r.frequence),celJour("revenus",r),celMois("revenus",r),
-          h("td",{class:"n"},eur(r.montant)),h("td",{class:"n"},eur(mensuel(r))),h("td",{class:"n"},btnDel("revenus",r.id)))),
+          h("td",{class:"n"},eur(r.montant)),h("td",{class:"n"},eur(mensuel(r))),celActions("revenus",r))),
         h("tr",null,h("th",{colspan:6},"Total mensuel"),h("th",{class:"n"},eur(tot)),h("th"))),
       h("p",{class:"muted"},`${D.reglages.p1} : ${eur(parP("p1"))} · ${D.reglages.p2} : ${eur(parP("p2"))} · Commun : ${eur(parP("commun"))}`),
       formAjout([champ("Libellé",inp("libelle","text",{required:true,placeholder:"Salaire net"})),champ("Qui",sel("qui",qOpts(),"p1")),
@@ -404,7 +408,7 @@ revenus(){
     repartition(),
     h("div",{class:"card"},h("h2",null,"Rentrées ponctuelles (prime, remboursement, vente…)"),
       table(["Date","Libellé","Qui",["Montant"],""],
-        pon.map(p=>h("tr",null,h("td",null,p.date),h("td",null,p.libelle),h("td",null,qui(p.qui)),h("td",{class:"n"},eur(p.montant)),h("td",{class:"n"},btnDel("ponctuels",p.id))))),
+        pon.map(p=>h("tr",null,h("td",null,p.date),h("td",null,p.libelle),h("td",null,qui(p.qui)),h("td",{class:"n"},eur(p.montant)),celActions("ponctuels",p)))),
       formAjout([champ("Date",inp("date","date",{required:true,value:aujIso})),champ("Libellé",inp("libelle","text",{required:true})),
         champ("Qui",sel("qui",qOpts())),champ("Montant €",inp("montant","number",{required:true}))],
         v=>ajouter("ponctuels",{date:v.date,libelle:v.libelle.trim(),qui:v.qui,montant:num(v.montant)})))];
@@ -417,7 +421,7 @@ charges(){
     h("p",{class:"muted"},"Indiquez le jour du prélèvement : il sert au calendrier. Une facture annuelle (taxe foncière, assurance) est ramenée au mois dans « Par mois » : c'est ce qu'il faut mettre de côté chaque mois. Astuce : ajoutez votre épargne de précaution comme charge « Épargne »."),
     table(["Catégorie","Libellé","Fréquence","Jour","Mois",["Montant"],["Par mois"],""],
       tri.map(c=>h("tr",null,h("td",null,c.categorie),h("td",null,c.libelle),h("td",null,c.frequence),celJour("charges",c),celMois("charges",c),
-        h("td",{class:"n"},eur(c.montant)),h("td",{class:"n"},eur(mensuel(c))),h("td",{class:"n"},btnDel("charges",c.id)))),
+        h("td",{class:"n"},eur(c.montant)),h("td",{class:"n"},eur(mensuel(c))),celActions("charges",c))),
       h("tr",null,h("th",{colspan:6},"Total mensuel"),h("th",{class:"n"},eur(tot)),h("th"))),
     formAjout([champ("Catégorie",sel("categorie",CATS_CHARGES)),champ("Libellé",inp("libelle","text",{required:true,placeholder:"Électricité"})),
       champ("Fréquence",sel("frequence",Object.keys(FREQ))),champ("Jour du prélèvement",inp("jour","number",{min:1,max:31,step:1,style:"width:90px"})),
@@ -436,7 +440,7 @@ credits(){
     table(["Crédit","Type","Jour",["Mensualité"],["Capital restant"],["Taux"],"Fin",["Mois restants"],["Reste à payer"],""],
       tri.map(c=>{const mr=moisRestants(c.dateFin); return h("tr",null,h("td",null,c.libelle),h("td",null,c.type),celJour("credits",c),h("td",{class:"n"},eur(c.mensualite)),h("td",{class:"n"},eur(c.capitalRestant)),
         h("td",{class:"n"},c.taux?String(c.taux).replace(".",",")+" %":"—"),h("td",null,c.dateFin||"—"),h("td",{class:"n"},mr==null?"—":String(mr)),
-        h("td",{class:"n"},mr==null?"—":eur(mr*num(c.mensualite))),h("td",{class:"n"},btnDel("credits",c.id)));}),
+        h("td",{class:"n"},mr==null?"—":eur(mr*num(c.mensualite))),celActions("credits",c));}),
       h("tr",null,h("th",{colspan:3},"Total"),h("th",{class:"n"},eur(totM)),h("th",{class:"n"},eur(totK)),h("th",{colspan:5}))),
     h("p",null,"Taux d'endettement : ",h("b",{class:b.endettement>0.35?"bad":b.endettement>0.30?"warn":"good"},pct(b.endettement)),h("span",{class:"muted"}," (mensualités ÷ revenus réguliers ; repère bancaire : 35 % maximum)")),
     formAjout([champ("Nom",inp("libelle","text",{required:true,placeholder:"Prêt maison"})),champ("Type",sel("type",["Immobilier","Auto","Consommation","Renouvelable","Travaux","Autre"])),
@@ -459,7 +463,7 @@ depenses(){
       champ("Libellé",inp("libelle","text",{placeholder:"Supermarché"})),champ("Qui",sel("qui",qOpts())),champ("Montant €",inp("montant","number",{required:true}))],
       v=>ajouter("depenses",{date:v.date,categorie:v.categorie,libelle:v.libelle.trim(),qui:v.qui,montant:num(v.montant)})),
     h("div",{style:"margin-top:12px"},table(["Date","Catégorie","Libellé","Qui",["Montant"],""],
-      liste.map(d=>h("tr",null,h("td",null,d.date),h("td",null,d.categorie),h("td",null,d.libelle),h("td",null,qui(d.qui)),h("td",{class:"n"},eur(d.montant)),h("td",{class:"n"},btnDel("depenses",d.id)))),
+      liste.map(d=>h("tr",null,h("td",null,d.date),h("td",null,d.categorie),h("td",null,d.libelle),h("td",null,qui(d.qui)),h("td",{class:"n"},eur(d.montant)),celActions("depenses",d))),
       h("tr",null,h("th",{colspan:4},"Total du mois"),h("th",{class:"n"},eur(tot)),h("th"))))),
     comparaison(mois)];
 },
@@ -696,6 +700,55 @@ function ouvrirSaisie(pre){
   saisie.replaceChildren(voile); setTimeout(()=>montant.focus(),50);
 }
 fab.onclick=()=>ouvrirSaisie();
+
+// ----- Modifier une ligne -----
+const SCHEMAS={
+  revenus:[["libelle","Libellé","text"],["qui","Qui","qui"],["frequence","Fréquence","freq"],["jour","Jour de versement","jour"],["mois","Mois (si pas mensuel)","mois"],["montant","Montant €","num"]],
+  ponctuels:[["date","Date","date"],["libelle","Libellé","text"],["qui","Qui","qui"],["montant","Montant €","num"]],
+  charges:[["categorie","Catégorie","catCharge"],["libelle","Libellé","text"],["frequence","Fréquence","freq"],["jour","Jour du prélèvement","jour"],["mois","Mois (si pas mensuel)","mois"],["montant","Montant €","num"]],
+  credits:[["libelle","Nom","text"],["type","Type","typeCredit"],["mensualite","Mensualité €","num"],["jour","Jour du prélèvement","jour"],["capitalRestant","Capital restant €","num"],["taux","Taux %","num"],["dateFin","Dernière échéance","month"]],
+  depenses:[["date","Date","date"],["categorie","Catégorie","catDep"],["libelle","Libellé","text"],["qui","Qui","qui"],["montant","Montant €","num"]]
+};
+const TITRES={revenus:"Modifier le revenu",ponctuels:"Modifier la rentrée",charges:"Modifier la charge",credits:"Modifier le crédit",depenses:"Modifier la dépense"};
+function celActions(liste,x){
+  if(lectureSeule) return h("td");
+  return h("td",{class:"n"},h("button",{class:"mod",type:"button",onclick(){ ouvrirEdition(liste,x); }},"Modifier"),btnDel(liste,x.id));
+}
+function ouvrirEdition(liste,x){
+  const fermer=()=>saisie.replaceChildren();
+  const champs=SCHEMAS[liste].map(([cle,lab,type])=>{
+    const v=x[cle]; let el;
+    if(type==="qui") el=sel(cle,qOpts(),v);
+    else if(type==="freq") el=sel(cle,Object.keys(FREQ),v||"mensuel");
+    else if(type==="mois") el=sel(cle,moisOpts(),v||1);
+    else if(type==="catCharge") el=sel(cle,CATS_CHARGES,v);
+    else if(type==="catDep") el=sel(cle,CATS_DEP,v);
+    else if(type==="typeCredit") el=sel(cle,["Immobilier","Auto","Consommation","Renouvelable","Travaux","Autre"],v);
+    else if(type==="jour") el=h("input",{name:cle,type:"number",min:"1",max:"31",step:"1",inputmode:"numeric",value:v||""});
+    else if(type==="num") el=h("input",{name:cle,type:"number",step:"0.01",inputmode:"decimal",value:v!=null&&v!==""?v:""});
+    else el=h("input",{name:cle,type,value:v||"",required:cle==="libelle"&&liste!=="depenses"||type==="date"});
+    el.id="e-"+cle;
+    return champ(lab,el);
+  });
+  const f=h("form",null,champs,
+    h("button",{class:"btn",type:"submit",style:"width:100%;min-height:50px;font-size:17px"},"Enregistrer les modifications"));
+  f.onsubmit=async ev=>{ ev.preventDefault();
+    const v=Object.fromEntries(new FormData(f)), patch={};
+    for(const [cle,,type] of SCHEMAS[liste]){
+      const val=v[cle]??"";
+      if(type==="num") patch[cle]=num(val);
+      else if(type==="jour"){ const j=Math.round(num(val)); patch[cle]=j>=1&&j<=31?j:0; }
+      else if(type==="mois") patch[cle]=+val||1;
+      else patch[cle]=String(val).trim();
+    }
+    fermer(); message="Modification enregistrée."; await modifier(liste,x.id,patch); render(true);
+  };
+  const feuille=h("div",{class:"feuille"},
+    h("div",{class:"row",style:"justify-content:space-between"},h("h2",null,TITRES[liste]),h("button",{type:"button",class:"del",onclick:fermer},"Annuler")),f);
+  const voile=h("div",{class:"voile"},feuille); voile.onclick=e=>{ if(e.target===voile) fermer(); };
+  saisie.replaceChildren(voile);
+}
+
 
 // ================= Rendu =================
 const app=document.getElementById("app");
