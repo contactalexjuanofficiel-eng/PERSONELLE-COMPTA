@@ -1,4 +1,4 @@
-# Compta du foyer
+# Nos sous — compta du foyer
 
 Petit outil de budget pour un couple : revenus, charges fixes de la maison, crédits,
 dépenses du mois, budgets par poste et conseils automatiques (taux d'endettement,
@@ -14,5 +14,5 @@ reste à vivre, combien on peut encore dépenser par jour).
 ## ⚠️ Confidentialité
 
 Ce dépôt est **public**. Il ne contient que le code, jamais vos chiffres.
-Ne déposez jamais ici une sauvegarde (`compta-foyer-*.json`) ni un export `.csv` :
+Ne déposez jamais ici une sauvegarde (`nos-sous-*.json`) ni un export `.csv` :
 le `.gitignore` les bloque par précaution.
