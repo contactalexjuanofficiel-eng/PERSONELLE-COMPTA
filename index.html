@@ -381,7 +381,9 @@ function prevision(c="commun"){
   let d0=parse(b.date); if(d0>auj) d0=new Date(auj);
   let s=num(b.montant);
   // Le jour du solde : on retire ce qui a été noté APRÈS la saisie du solde
-  if(b.at && b.date<=aujIso) for(const o of notesLe(b.date,c,x=>creeLe(x)>b.at)) s+=o.montant;
+  // (pour les anciens soldes sans heure, on prend l'heure du relevé correspondant dans l'historique)
+  const at=b.at || Math.max(0,...D.releves.filter(r=>(r.compte||"commun")===c && r.date===b.date).map(creeLe));
+  if(at && b.date<=aujIso) for(const o of notesLe(b.date,c,x=>creeLe(x)>at)) s+=o.montant;
   for(let d=plusJours(d0,1); iso(d)<=aujIso; d=plusJours(d,1)) for(const o of [...prevusLe(d,c),...notesLe(iso(d),c)]) s+=o.montant;
   const soldeAuj=s, est=estimationJour(c), aut=num(b.decouvert);
   const pts=[{d:new Date(auj),s,sSans:s,ops:[]}];
@@ -461,14 +463,16 @@ accueil(){
   const fin30=plusJours(auj,30);
   out.push(h("div",{class:"titre-section"},h("h2",null,"Les 30 prochains jours"),h("span",{class:"muted small"},`du ${dateLisible(aujIso)} au ${dateLisible(iso(fin30))}`)));
   const tuile=(l,v,s,cl)=>h("div",{class:"tuile "+(cl||"")},h("div",{class:"l"},l),h("div",{class:"v"},v),s?h("div",{class:"s"},s):null);
-  const bl=bilan(mois), F={entrees:0,prelev:0,credits:0,livrets:0,reg:0};
+  const bl=bilan(mois), F={entrees:0,prelev:0,credits:0,livrets:0,reg:0,notees:0};
+  // Ce qui est déjà noté d'aujourd'hui aux 30 prochains jours (dépenses, versements sur les livrets)
+  for(let i=0;i<=30;i++) for(const o of notesLe(iso(plusJours(auj,i)))){ if(o.type==="Livret A"){ F.prelev-=o.montant; F.livrets-=o.montant; } else F.notees-=o.montant; }
   for(let i=1;i<=30;i++) for(const o of prevusLe(plusJours(auj,i))){ if(o.montant>0) F.entrees+=o.montant; else if(o.type==="Crédit") F.credits-=o.montant; else if(o.type==="Dépense régulière") F.reg-=o.montant; else { F.prelev-=o.montant; if(o.type==="Livret A") F.livrets-=o.montant; } }
-  const vie=Math.round(somme(COMPTES,c=>estimationJour(c).v)*30), reste=F.entrees-F.prelev-F.credits-vie-F.reg;
+  const vie=Math.round(somme(COMPTES,c=>estimationJour(c).v)*30), reste=F.entrees-F.prelev-F.credits-vie-F.reg-F.notees;
   out.push(h("div",{class:"tuiles"},
     tuile("Ce qui va rentrer",eur0(F.entrees),"salaires, aides, primes","vert"),
     tuile("Prélèvements",eur0(F.prelev),F.livrets?`dont livrets des filles ${eur0(F.livrets)}`:"factures, assurances…"),
     tuile("Crédits",eur0(F.credits),`${pct0(bl.endettement)} des revenus`+(bl.endettement>0.35?" (trop)":""),bl.endettement>0.35?"rouge":""),
-    tuile("Dépenses courantes",eur0(vie+F.reg),F.reg?`dont régulières ${eur0(F.reg)}`:"estimées : courses, essence…"),
+    tuile("Dépenses courantes",eur0(vie+F.reg+F.notees),[F.notees?`notées ${eur0(F.notees)}`:"",F.reg?`régulières ${eur0(F.reg)}`:"",vie?`estimées ${eur0(vie)}`:""].filter(Boolean).join(" + ")||"aucune pour l'instant"),
     tuile(reste>=0?"Il en reste":"Il en manque",eur0(Math.abs(reste)),"ce qui rentre moins tout ce qui sort",reste>=0?"vert":"rouge")));
   for(const pr of ps){ const t=pourquoiRouge(pr); if(t) out.push(t); }
   // 4. Opérations, clopes, livrets
@@ -1164,15 +1168,70 @@ function exporterCSV(){
 }
 
 // ================= Démarrage =================
+// Base partagée sans compte : Supabase, protégée par un code famille secret.
+// L'adresse et la clé ci-dessous sont publiques par nature ; sans le code, la base ne répond rien.
+const SUPA={url:"https://xbeiurguwhemeuahmyrl.supabase.co",cle:"sb_publishable_ouV0NU4mZ3C8eCtLI6aDog_CbP-QGx7",foyer:"famille"};
+const CLE_CODE="nos-sous-code";
+async function rpc(fn,args){
+  let r; try{ r=await fetch(SUPA.url+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"apikey":SUPA.cle,"Content-Type":"application/json"},body:JSON.stringify(args)}); }
+  catch(e){ const x=new Error("réseau"); x.code="unavailable"; throw x; }
+  const t=await r.text();
+  if(!r.ok){ const x=new Error(t); x.code=/code invalide/.test(t)?"code":"unavailable"; throw x; }
+  return t? JSON.parse(t) : null;
+}
+// Petit adaptateur qui imite la base de claude.ai (collection/doc/onSnapshot) au-dessus de Supabase
+function baseSupa(code){
+  const cache={}, ecouteurs=[]; let pret=false, dernier="";
+  const fusion=(a,b)=>{ if(!b||typeof b!=="object"||Array.isArray(b)||!a||typeof a!=="object"||Array.isArray(a)) return b; const o=Object.assign({},a); for(const [k,v] of Object.entries(b)) o[k]=fusion(a[k],v); return o; };
+  const snapColl=c=>({docs:Object.entries(cache[c]||{}).map(([id,d])=>({id,exists:true,data:()=>d})),metadata:{fromCache:false,hasPendingWrites:false}});
+  const snapDoc=(c,id)=>{ const d=(cache[c]||{})[id]; return {id,exists:!!d,data:()=>d,metadata:{fromCache:false}}; };
+  const notifier=colls=>{ for(const e of ecouteurs) if(!colls||colls.has(e.c)) e.cb(e.id?snapDoc(e.c,e.id):snapColl(e.c)); };
+  async function charger(){
+    const rows=await rpc("nos_sous_lire",{p_foyer:SUPA.foyer,p_code:code}), txt=JSON.stringify(rows);
+    if(pret && txt===dernier) return; dernier=txt;
+    const neuf={}; for(const r of rows||[]) (neuf[r.c]=neuf[r.c]||{})[r.id]=r.d;
+    const changes=new Set([...Object.keys(neuf),...Object.keys(cache)].filter(c=>JSON.stringify(neuf[c]||{})!==JSON.stringify(cache[c]||{})));
+    for(const k of Object.keys(cache)) delete cache[k]; Object.assign(cache,neuf);
+    if(pret) notifier(changes);
+  }
+  async function ecrire(c,id,data){
+    cache[c]=cache[c]||{}; if(data==null) delete cache[c][id]; else cache[c][id]=data;
+    notifier(new Set([c]));
+    await rpc("nos_sous_ecrire",{p_foyer:SUPA.foyer,p_code:code,p_collection:c,p_id:id,p_data:data});
+    dernier="";
+  }
+  const ref=(c,id)=>({id,
+    set:d=>ecrire(c,id,JSON.parse(JSON.stringify(d))),
+    update:pa=>{ const cur=(cache[c]||{})[id]; if(!cur){ const x=new Error("absent"); x.code="absent"; return Promise.reject(x); } return ecrire(c,id,fusion(cur,JSON.parse(JSON.stringify(pa)))); },
+    delete:()=>ecrire(c,id,null),
+    onSnapshot:(cb)=>{ ecouteurs.push({c,id,cb}); if(pret) cb(snapDoc(c,id)); return ()=>{}; }});
+  const base={collection:c=>({doc:id=>ref(c,id||uid()),onSnapshot:(cb)=>{ ecouteurs.push({c,cb}); if(pret) cb(snapColl(c)); return ()=>{}; }}),
+    doc:path=>{ const [c,id]=path.split("/"); return ref(c,id); }};
+  base.demarrer=async()=>{ await charger(); pret=true; notifier(null);
+    setInterval(()=>{ if(!document.hidden) charger().catch(()=>{}); },8000);
+    document.addEventListener("visibilitychange",()=>{ if(!document.hidden) charger().catch(()=>{}); }); };
+  return base;
+}
+function lireCode(){
+  const m=location.hash.match(/[#&]k=([A-Za-z0-9]{8,64})/);
+  if(m){ try{ localStorage.setItem(CLE_CODE,m[1]); }catch(e){} try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} return m[1]; }
+  try{ return localStorage.getItem(CLE_CODE); }catch(e){ return null; }
+}
+// Écran « code famille » quand on ouvre la page sans le lien complet
+function ecranCode(erreurTxt){
+  etat.textContent="Code famille demandé";
+  document.getElementById("tabs").hidden=true;
+  const i=h("input",{type:"text",autocomplete:"off",autocapitalize:"off",spellcheck:"false",placeholder:"Code famille",id:"code-famille",style:"width:100%;font-size:20px;text-align:center"});
+  const f=h("form",{style:"display:grid;gap:12px;margin-top:12px"},i,h("button",{class:"btn",type:"submit",style:"min-height:52px;font-size:17px"},"Entrer"));
+  f.onsubmit=ev=>{ ev.preventDefault(); const v=i.value.trim(); if(!v) return; try{ localStorage.setItem(CLE_CODE,v); }catch(e){} location.reload(); };
+  app.className="wrap"; app.replaceChildren(h("div",{class:"simple",style:"margin-top:30px"},card(h("h2",null,"Bienvenue sur Nos sous"),
+    h("p",null,"Pour voir vos comptes, ouvrez le lien envoyé par Alexis, ou tapez le code famille."),
+    erreurTxt? h("div",{class:"tip bad"},erreurTxt) : null, f,
+    h("button",{class:"lien",style:"margin-top:14px",onclick(){ document.getElementById("tabs").hidden=false; modeLocal(); }},"Utiliser sans partage, sur cet appareil seulement"))));
+}
 const etat=document.getElementById("etat");
 function modeLocal(){ db=null; chargerLocal(); etat.textContent="Mode local : données sur cet appareil uniquement"; render(true); }
-async function demarrer(){
-  render(true);
-  if(!window.claude || !window.claude.use){ modeLocal(); return; }
-  let base=null; try{ base=await window.claude.use("db"); }catch(e){}
-  if(!base){ modeLocal(); return; }
-  db=base;
-  try{ const u=await window.claude.use("user"); if(u && (await u.can("data.write"))===false) lectureSeule=true; }catch(e){}
+function brancher(){
   etat.textContent="Connexion…";
   const recu=new Set(), attendu=LISTES.length+1;
   const minuteur=setTimeout(()=>{ if(recu.size<attendu) etat.textContent="Les données ne répondent pas encore : vérifiez la connexion."; },10000);
@@ -1184,6 +1243,33 @@ async function demarrer(){
     for(const k of ["budgets","comptes","epargne","clopes","plan"]) D[k]=JSON.parse(JSON.stringify(c[k]||{}));
     D.banque=c.banque||null;
     if(!s.metadata.fromCache) ok("config"); else render(); },ko);
+}
+async function demarrer(){
+  const surClaude=!!(window.claude && window.claude.use);
+  const code=lireCode();
+  // 1. Le lien avec le code famille : base partagée sans compte
+  if(code){
+    const base=baseSupa(code);
+    try{ await base.demarrer(); db=base; render(true); brancher(); return; }
+    catch(e){
+      if(e.code==="code"){ try{ localStorage.removeItem(CLE_CODE); }catch(x){} if(!surClaude){ ecranCode("Ce code n'est pas le bon."); return; } }
+      else if(!surClaude){ etat.textContent="Pas de connexion";
+        app.className="wrap"; app.replaceChildren(h("div",{class:"simple",style:"margin-top:30px"},card(h("h2",null,"Impossible de joindre nos comptes"),
+          h("p",null,"Vérifiez que le téléphone est connecté à internet (wifi ou données mobiles), puis réessayez."),
+          h("button",{class:"btn",style:"width:100%;min-height:52px",onclick(){ location.reload(); }},"Réessayer")))); return; }
+    }
+  }
+  // 2. Ancienne page claude.ai
+  if(surClaude){
+    render(true);
+    let base=null; try{ base=await window.claude.use("db"); }catch(e){}
+    if(!base){ modeLocal(); return; }
+    db=base;
+    try{ const u=await window.claude.use("user"); if(u && (await u.can("data.write"))===false) lectureSeule=true; }catch(e){}
+    brancher(); return;
+  }
+  // 3. Ni code ni claude.ai : on demande le code famille
+  ecranCode();
 }
 demarrer();
 }
