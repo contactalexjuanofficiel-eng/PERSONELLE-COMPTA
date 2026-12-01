@@ -1844,6 +1844,8 @@ async function demarrer(){
   // 3. Ni code ni claude.ai : on demande le code famille
   ecranCode();
 }
+// Accès aux calculs pour les tests automatiques (seulement avec ?test=1 dans l'adresse)
+if(/[?&]test=1/.test(location.search)) window.__ns={prevision,prevusLe,notesLe,estimationJour,finCredit,bilan,majDate,get D(){ return D; }};
 demarrer();
 }
 </script>
