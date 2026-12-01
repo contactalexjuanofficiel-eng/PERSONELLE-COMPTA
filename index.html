@@ -27,7 +27,7 @@
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 .wrap{max-width:1500px;margin:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-header{background:var(--accent);color:#fff;padding-block:14px}
+header{background:light-dark(#1240e0,#1d3fc4);color:#fff;padding-block:14px}
 header h1{font:700 26px/1.1 "Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;margin:0}
 .etat{font-size:13px;opacity:.9}
 main{padding-block:16px calc(110px + env(safe-area-inset-bottom,0px))}
@@ -110,9 +110,9 @@ details>.in{padding:0 16px 16px}
 .simple .etat-mois{border-radius:20px;padding:22px;color:#fff;margin-bottom:14px}
 .simple .etat-mois.vert{background:#0f7a43}.simple .etat-mois.orange{background:#a35d00}.simple .etat-mois.rouge{background:#b3261e}
 .simple .etat-mois.gris{background:var(--card);color:var(--ink);border:1px solid var(--line)}
-.simple .phrase{font:700 clamp(22px,5vw,28px)/1.25 "Space Grotesk",Inter,sans-serif}
+.simple .phrase{font:700 clamp(22px,5vw,28px)/1.25 "Space Grotesk",Inter,sans-serif;overflow-wrap:anywhere}
 .simple .sous{font-size:17px;margin-top:8px;opacity:.95}
-.simple .grosnb{font:700 clamp(40px,10vw,56px)/1.05 "Space Grotesk",Inter,sans-serif;white-space:nowrap}
+.simple .grosnb{font:700 clamp(34px,9vw,56px)/1.05 "Space Grotesk",Inter,sans-serif;overflow-wrap:anywhere}
 .simple .gros{display:block;width:100%;min-height:64px;font:700 19px Inter,sans-serif;border-radius:16px;margin-bottom:12px;cursor:pointer}
 .simple .card{padding:20px}
 .simple .ligne{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:17px}
@@ -130,7 +130,8 @@ details>.in{padding:0 16px 16px}
 .hero{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));margin-bottom:14px}
 .compte{border-radius:20px;padding:20px;color:#fff;background:linear-gradient(135deg,#1747f0 0%,#0b2a9e 100%);box-shadow:0 8px 24px rgba(18,64,224,.25);display:flex;flex-direction:column;gap:6px;min-height:200px}
 .compte .lib{font-size:14px;opacity:.85}
-.compte .solde{font:700 clamp(36px,6vw,48px)/1.05 "Space Grotesk",Inter,sans-serif;white-space:nowrap}
+.compte .solde{font:700 clamp(30px,6vw,48px)/1.05 "Space Grotesk",Inter,sans-serif;overflow-wrap:anywhere}
+.item .t,.item .m,.ligne span{overflow-wrap:anywhere}
 .compte .solde.neg{color:#ffd2cc}
 .compte.c-p1{background:linear-gradient(135deg,#0f8a7a 0%,#0a5a50 100%);box-shadow:0 8px 24px rgba(15,138,122,.25)}
 .compte.c-autre{background:linear-gradient(135deg,#e0662b 0%,#a83a12 100%);box-shadow:0 8px 24px rgba(224,102,43,.25)}
@@ -626,6 +627,10 @@ async function majConfig(patch, remplacer){
 
 // ================= Mini-outil DOM (textContent uniquement) =================
 function h(tag, attrs, ...kids){
+  // Les montants acceptent la virgule : champ texte avec clavier numérique, converti ensuite par num()
+  if(tag==="input" && attrs && attrs.type==="number"){ attrs=Object.assign({},attrs,{type:"text",autocomplete:"off"});
+    if(!attrs.inputmode) attrs.inputmode = String(attrs.step)==="1"? "numeric" : "decimal";
+    delete attrs.min; delete attrs.max; delete attrs.step; }
   const e=document.createElement(tag);
   for(const [k,v] of Object.entries(attrs||{})){
     if(k==="class") e.className=v; else if(k.startsWith("on")) e[k]=v; else if(k==="style") e.style.cssText=v;
@@ -698,7 +703,7 @@ const mensuelReg = r => num(r.montant)*(r.frequence==="semaine"? 52/12 : 1);
 const actif = (x,mois) => !x.fin || mois<=x.fin;
 const finTxt = x => x.fin? ` · jusqu'en ${MOIS[+x.fin.slice(5)-1]} ${x.fin.slice(0,4)}` : "";
 function tombeReg(r,dt){
-  const ds=iso(dt), dep=r.depuis||"2000-01-01"; if(ds<dep || !actif(r,ds.slice(0,7))) return false;
+  const ds=iso(dt), dep=r.depuis||"2000-01-01"; if(ds<dep || (r.premiereNotee&&ds===dep) || !actif(r,ds.slice(0,7))) return false;
   const d0=parse(dep);
   if(r.frequence==="semaine") return Math.round((dt-d0)/864e5)%7===0;
   return dt.getDate()===Math.min(d0.getDate(),joursDans(ds.slice(0,7)));
@@ -801,8 +806,9 @@ function etatCourt(p){
   if(p.niveau==="vert") return "ça va";
   const qq=d=>`${d.getDate()} ${MOISC[d.getMonth()]}`;
   if(p.retour && p.premierNeg) return p.premierNeg===p.pts[0]? `dans le rouge jusqu'au ${qq(p.retour.d)}` : `dans le rouge du ${qq(p.premierNeg.d)} au ${qq(p.retour.d)}`;
-  if(p.premier===p.pts[0]) return p.niveau==="rouge"&&p.aut? "dépasse déjà la limite" : "déjà dans le rouge";
-  return p.niveau==="rouge"&&p.aut? `dépasse la limite ${q(p.premier.d)}` : `dans le rouge à partir du ${qq(p.premier.d)}`;
+  if(p.niveau==="orange"){ const n=p.premierNeg; if(!n||n===p.pts[0]) return "dans le rouge (dans l'autorisé)"; return `dans le rouge à partir du ${qq(n.d)} (dans l'autorisé)`; }
+  if(!p.premier || p.premier===p.pts[0]) return p.aut? "dépasse déjà la limite" : "déjà dans le rouge";
+  return p.aut? `dépasse la limite ${q(p.premier.d)}` : `dans le rouge à partir du ${qq(p.premier.d)}`;
 }
 // Tous les mouvements du mois entier (prévus + notés), pour les tuiles de l'accueil
 function chiffresDuMois(mois){
@@ -962,7 +968,7 @@ simple(){
     const phrase = p.niveau==="vert"? (ps.length>1?"Ça va : nos comptes restent au-dessus de zéro.":"Ça va : le compte reste au-dessus de zéro.")
       : p.retour? `${nom.replace(/^l/,"L")} sera dans le rouge ${etatCourt(p).replace("dans le rouge ","")}, puis ça remonte.`
       : p.niveau==="orange"? (p.aut? `${nom.replace(/^l/,"L")} sera dans le rouge, mais sans dépasser la limite de la banque.` : `${nom.replace(/^l/,"L")} sera un peu dans le rouge.`)
-      : p.premier===p.pts[0]? (p.aut? `Attention : ${nom} dépasse déjà la limite de la banque.` : `Attention : ${nom} est déjà dans le rouge.`)
+      : (!p.premier||p.premier===p.pts[0])? (p.aut? `Attention : ${nom} dépasse déjà la limite de la banque.` : `Attention : ${nom} est déjà dans le rouge.`)
       : p.aut? `Attention : ${quand(p.premier.d)}, ${nom} dépassera la limite de la banque.` : `Attention : ${quand(p.premier.d)}, ${nom} passera dans le rouge.`;
     out.push(card(illus(p.niveau==="vert"?"toutVaBien":p.niveau==="orange"?"attention":"rouge")));
     out[out.length-1].style.cssText="padding:10px;margin-bottom:10px";
@@ -1005,7 +1011,7 @@ function enregistrerSolde(c,montant,date){
 }
 function formSolde(c="commun"){
   if(lectureSeule) return null;
-  return formAjout([champ("Solde affiché par la banque (€)",inp("montant","number",{required:true,placeholder:"ex. -180"})),
+  return formAjout([champ("Solde affiché par la banque (€)",inp("montant","text",{required:true,placeholder:"ex. -180,50",autocomplete:"off"})),
     champ("Le",inp("date","date",{required:true,value:aujIso}))],
     v=>enregistrerSolde(c,num(v.montant),v.date),"Enregistrer");
 }
@@ -1014,7 +1020,7 @@ function formSoldeSimple(){
   let c="commun";
   const puces=h("div",{class:"puces"}); const maj=()=>puces.querySelectorAll(".puce").forEach(b=>b.classList.toggle("on",b.dataset.v===c));
   for(const k of COMPTES){ const b=h("button",{class:"puce",type:"button","data-v":k,style:"font-size:16px"},nomCompte(k)); b.onclick=()=>{ c=k; maj(); }; puces.append(b); } maj();
-  const i=h("input",{type:"number",step:"0.01",inputmode:"decimal",placeholder:"ex. -180",id:"s-solde",style:"font-size:24px;width:100%;text-align:center"});
+  const i=h("input",{type:"text",autocomplete:"off",placeholder:"ex. -180,50",id:"s-solde",style:"font-size:24px;width:100%;text-align:center"});
   const f=h("form",{style:"display:grid;gap:10px;margin-top:12px"},puces,i,h("button",{class:"btn",type:"submit",style:"min-height:52px;font-size:17px"},"Valider"));
   f.onsubmit=ev=>{ ev.preventDefault(); if(i.value===""){ i.focus(); return; } enregistrerSolde(c,num(i.value),aujIso); };
   return f;
@@ -1214,7 +1220,7 @@ function carteLivrets(){
     const lignes=src.map(sv=>{ const fait=versementFait(l,mois,sv.compte);
       return item(`${qui(sv.compte)} : ${eur0(sv.montant)} par mois`,`le ${num(sv.jour)>=1?sv.jour:"?"} · depuis le ${nomCompte(sv.compte).replace("Compte ","compte ")}`+(fait?" · fait ce mois-ci ✓":""),"",
         "",lectureSeule||fait?null:h("div",{class:"a"},h("button",{class:"mod",type:"button",onclick:async()=>{
-          if(await ajouter("versements",{livretId:l.id,compte:sv.compte,date:aujIso,montant:num(sv.montant)})){ message=`${eur(sv.montant)} versés par ${qui(sv.compte)} sur le livret de ${l.prenom}. Bravo !`; render(true); } }},"C'est fait ce mois-ci"))); });
+          if(await ajouter("versements",{livretId:l.id,compte:sv.compte,date:(()=>{ const j=Math.min(Math.max(1,Math.round(num(sv.jour))||1),joursDans(mois)); const d=mois+"-"+String(j).padStart(2,"0"); return d<aujIso? d : aujIso; })(),montant:num(sv.montant)})){ message=`${eur(sv.montant)} versés par ${qui(sv.compte)} sur le livret de ${l.prenom}. Bravo !`; render(true); } }},"C'est fait ce mois-ci"))); });
     // Éditeur « qui verse quoi »
     const editeur=h("div",{hidden:true});
     const remplirEditeur=()=>{
@@ -1431,7 +1437,7 @@ function reglages(){
   const effacer=h("button",{class:"btn danger",type:"button"},"Tout effacer");
   effacer.onclick=async()=>{ if(!effacer.dataset.arm){ effacer.dataset.arm=1; effacer.textContent="Cliquez encore pour tout effacer définitivement"; return; }
     for(const l of LISTES) for(const x of D[l].slice()) await supprimer(l,x.id);
-    message="Tout a été effacé."; await majConfig({reglages:D.reglages,budgets:{},banque:null,epargne:{},clopes:{},plan:{}},true); };
+    message="Tout a été effacé."; await majConfig({reglages:D.reglages,budgets:{},banque:null,comptes:{},epargne:{},clopes:{},plan:{}},true); };
   // Les personnes du foyer : chacune a son compte (Alexis, Eva, puis celles qu'on ajoute)
   const cles=COMPTES.filter(c=>c!=="commun");
   const lignes=cles.map(k=>({k,i:h("input",{type:"text",value:D.reglages[k]||"",placeholder:"Prénom","aria-label":"Prénom",style:"flex:1"})}));
@@ -1487,9 +1493,11 @@ function ouvrirSaisie(pre){
     h("div",{class:"row"},libelle,date),
     finBloc,
     h("button",{class:"btn",type:"submit",style:"width:100%;margin-top:12px;min-height:52px;font-size:17px"},"Enregistrer"));
-  f.onsubmit=async ev=>{ ev.preventDefault(); const m=num(montant.value); if(!(m>0)){ montant.focus(); return; }
+  f.onsubmit=async ev=>{ ev.preventDefault(); const m=num(montant.value); if(!(m>0)){ toast("Indiquez un montant positif, par exemple 12,50",{erreur:true}); montant.focus(); return; }
     if(st.rep!=="une"){ const dep=date.value||aujIso;
-      if(await ajouter("regulieres",{depuis:dep,frequence:st.rep,categorie:st.categorie,libelle:libelle.value.trim(),qui:st.qui,montant:m,fin:finInp.value||""})){ fermer();
+      const premiere=dep<=aujIso;
+      if(premiere) await ajouter("depenses",{date:dep,categorie:st.categorie,libelle:libelle.value.trim(),qui:st.qui,montant:m});
+      if(await ajouter("regulieres",{depuis:dep,frequence:st.rep,categorie:st.categorie,libelle:libelle.value.trim(),qui:st.qui,montant:m,fin:finInp.value||"",premiereNotee:premiere})){ fermer();
         message=`Dépense régulière enregistrée : ${eur(m)} ${st.rep==="semaine"?"chaque "+jourSemaine(parse(dep)):"chaque mois, le "+parse(dep).getDate()}. Elle est comptée toute seule, pas besoin de la noter à chaque fois.`; render(true); }
       return; }
     if(await ajouter("depenses",{date:date.value||aujIso,categorie:st.categorie,libelle:libelle.value.trim(),qui:st.qui,montant:m})){ fermer(); message=`Dépense de ${eur(m)} ajoutée.`; render(true); } };
@@ -1523,7 +1531,7 @@ function ouvrirEdition(liste,x){
     else if(type==="typeCredit") el=sel(cle,["Immobilier","Auto","Consommation","Renouvelable","Travaux","Autre"],v);
     else if(type==="jour") el=h("input",{name:cle,type:"number",min:"1",max:"31",step:"1",inputmode:"numeric",value:v||""});
     else if(type==="num") el=h("input",{name:cle,type:"number",step:"0.01",inputmode:"decimal",value:v!=null&&v!==""?v:""});
-    else el=h("input",{name:cle,type,value:v||"",required:(cle==="libelle"&&liste!=="depenses")||cle==="prenom"||type==="date"});
+    else el=h("input",{name:cle,type,value:v||"",required:(cle==="libelle"&&!["depenses","virements","regulieres"].includes(liste))||cle==="prenom"||type==="date"});
     el.id="e-"+cle;
     const c=champ(lab,el); if(type==="mois") lignesMois.push(c); return c;
   });
@@ -1554,7 +1562,8 @@ function aller(t){ if(t==="complet"){ changerMode("complet"); return; } if(t==="
 function render(force){
   majComptes();
   const a=document.activeElement;
-  if(!force && a && app.contains(a) && a.matches("input,select") && a.value){ enAttente=true; return; }
+  const formEnCours=a && app.contains(a) && a.closest("form") && [...a.closest("form").querySelectorAll("input:not([type=checkbox]):not([type=date]):not([type=month])")].some(i=>i.value);
+  if(!force && a && app.contains(a) && a.matches("input,select") && (a.value||formEnCours)){ enAttente=true; return; }
   enAttente=false; majDate();
   document.querySelectorAll("#tabs button[data-t]").forEach(b=>b.classList.toggle("on",b.dataset.t===onglet));
   document.querySelector('#tabs [data-t="plus"]').hidden=lectureSeule;
@@ -1654,14 +1663,16 @@ function baseSupa(code){
     if(pret) notifier(changes);
   }
   async function ecrire(c,id,data){
-    cache[c]=cache[c]||{}; if(data==null) delete cache[c][id]; else cache[c][id]=data;
+    cache[c]=cache[c]||{}; const avant=cache[c][id];
+    if(data==null) delete cache[c][id]; else cache[c][id]=data;
     notifier(new Set([c]));
-    await rpc("nos_sous_ecrire",{p_foyer:SUPA.foyer,p_code:code,p_collection:c,p_id:id,p_data:data});
+    try{ await rpc("nos_sous_ecrire",{p_foyer:SUPA.foyer,p_code:code,p_collection:c,p_id:id,p_data:data}); }
+    catch(e){ if(avant===undefined) delete cache[c][id]; else cache[c][id]=avant; notifier(new Set([c])); dernier=""; throw e; }
     dernier="";
   }
   const ref=(c,id)=>({id,
     set:d=>ecrire(c,id,JSON.parse(JSON.stringify(d))),
-    update:pa=>{ const cur=(cache[c]||{})[id]; if(!cur){ const x=new Error("absent"); x.code="absent"; return Promise.reject(x); } return ecrire(c,id,fusion(cur,JSON.parse(JSON.stringify(pa)))); },
+    update:async pa=>{ try{ await charger(); }catch(e){} const cur=(cache[c]||{})[id]; if(!cur){ const x=new Error("absent"); x.code="absent"; return Promise.reject(x); } return ecrire(c,id,fusion(cur,JSON.parse(JSON.stringify(pa)))); },
     delete:()=>ecrire(c,id,null),
     onSnapshot:(cb)=>{ ecouteurs.push({c,id,cb}); if(pret) cb(snapDoc(c,id)); return ()=>{}; }});
   const base={collection:c=>({doc:id=>ref(c,id||uid()),onSnapshot:(cb)=>{ ecouteurs.push({c,cb}); if(pret) cb(snapColl(c)); return ()=>{}; }}),
@@ -1709,7 +1720,8 @@ async function demarrer(){
   // 1. Le lien avec le code famille : base partagée sans compte
   if(code){
     const base=baseSupa(code);
-    try{ await base.demarrer(); db=base; render(true); brancher(); return; }
+    let connecte=false;
+    try{ await base.demarrer(); connecte=true; }
     catch(e){
       if(e.code==="code"){ try{ localStorage.removeItem(CLE_CODE); }catch(x){} if(!surClaude){ ecranCode("Ce code n'est pas le bon."); return; } }
       else if(!surClaude){ etat.textContent="Pas de connexion";
@@ -1717,6 +1729,7 @@ async function demarrer(){
           h("p",null,"Vérifiez que le téléphone est connecté à internet (wifi ou données mobiles), puis réessayez."),
           h("button",{class:"btn",style:"width:100%;min-height:52px",onclick(){ location.reload(); }},"Réessayer")))); return; }
     }
+    if(connecte){ db=base; render(true); brancher(); return; }
   }
   // 2. Ancienne page claude.ai
   if(surClaude){
