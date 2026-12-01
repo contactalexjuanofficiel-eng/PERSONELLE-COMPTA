@@ -133,6 +133,7 @@ details>.in{padding:0 16px 16px}
 .compte .solde{font:700 clamp(36px,6vw,48px)/1.05 "Space Grotesk",Inter,sans-serif;white-space:nowrap}
 .compte .solde.neg{color:#ffd2cc}
 .compte.c-p1{background:linear-gradient(135deg,#0f8a7a 0%,#0a5a50 100%);box-shadow:0 8px 24px rgba(15,138,122,.25)}
+.compte.c-autre{background:linear-gradient(135deg,#e0662b 0%,#a83a12 100%);box-shadow:0 8px 24px rgba(224,102,43,.25)}
 .compte.c-p2{background:linear-gradient(135deg,#7a3fd6 0%,#4b2290 100%);box-shadow:0 8px 24px rgba(122,63,214,.25)}
 .compte .statut{display:inline-block;align-self:flex-start;border-radius:20px;padding:4px 10px;font:600 13px Inter,sans-serif;background:rgba(255,255,255,.18)}
 .compte .statut.rouge{background:#ffd2cc;color:#8a1c14}.compte .statut.orange{background:#ffe3b0;color:#6b3d00}.compte .statut.vert{background:#c9f5dc;color:#0b5a32}
@@ -271,6 +272,30 @@ details>.in{padding:0 16px 16px}
 }
 @keyframes ns-toast-fixe{0%,95%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,0)}}
 
+/* Relevé imprimable (PDF) : invisible à l'écran, seul visible à l'impression */
+#impression{display:none}
+@media print{
+  @page{margin:14mm}
+  body{background:#fff!important;color:#111!important}
+  body>*:not(#impression){display:none!important}
+  #impression{display:block;font:11pt/1.45 Inter,system-ui,sans-serif;color:#111}
+  #impression *{animation:none!important;box-shadow:none!important}
+  .rel-tete{display:flex;align-items:center;gap:12px;border-bottom:2px solid #1240e0;padding-bottom:8px;margin-bottom:14px}
+  .rel-tete h1{font:700 18pt "Space Grotesk",Inter,sans-serif;margin:0;color:#0b2a9e}
+  .rel-logo{width:38px;height:38px;display:inline-block}.rel-logo svg{width:100%;height:100%}
+  .rel-compte{break-inside:avoid-page;margin-bottom:16px}
+  .rel-entete{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid #ccd;padding-bottom:4px}
+  .rel-entete h2,.rel-compte>h2{font:600 13pt "Space Grotesk",Inter,sans-serif;margin:0 0 4px;color:#0b2a9e}
+  .rel-solde{font:700 15pt "Space Grotesk",Inter,sans-serif}.rel-solde.neg{color:#b3261e}
+  .rel-compte h3{font:600 10pt Inter,sans-serif;color:#555;margin:10px 0 4px;text-transform:uppercase;letter-spacing:.03em}
+  .rel-meta{color:#555;font-size:9pt;margin:4px 0}
+  .rel-t{width:100%;border-collapse:collapse;font-size:9.5pt}
+  .rel-t th{text-align:left;background:#eef2ff;color:#0b2a9e;padding:4px 6px;border-bottom:1px solid #b9c4f0}
+  .rel-t td{padding:3px 6px;border-bottom:1px solid #e3e6ee}
+  .rel-t tr:nth-child(even) td{background:#f8f9fc}
+  .rel-t .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .rel-pied{margin-top:18px;color:#777;font-size:8pt;border-top:1px solid #ccd;padding-top:6px}
+}
 /* Intégration du kit graphique */
 .illus{display:block;margin:0 auto 6px;max-width:240px}
 .illus svg{display:block;width:100%;height:auto}
@@ -542,8 +567,13 @@ const eur = n => (Math.round(num(n)*100)/100).toLocaleString("fr-FR",{style:"cur
 const eur0 = n => Math.round(num(n)).toLocaleString("fr-FR",{style:"currency",currency:"EUR",maximumFractionDigits:0});
 const signe = n => (n>0?"+":"")+eur(n);
 const pct0 = n => isFinite(n)? Math.round(n*100)+" %" : "—";
-const qui = q => q==="p1"? D.reglages.p1 : q==="p2"? D.reglages.p2 : "Compte joint";
-const nomCompte = c => c==="p1"? "Compte "+D.reglages.p1 : c==="p2"? "Compte "+D.reglages.p2 : "Compte joint";
+const qui = q => (!q||q==="commun")? "Compte joint" : (D.reglages[q]||q);
+const nomCompte = c => (!c||c==="commun")? "Compte joint" : "Compte "+(D.reglages[c]||c);
+// Les comptes : joint, Alexis (p1), Eva (p2) + les personnes ajoutées (p3, p4…) dans Prénoms
+function majComptes(){
+  const extra=Object.keys(D.reglages||{}).filter(k=>/^p\d+$/.test(k)&&k!=="p1"&&k!=="p2"&&String(D.reglages[k]||"").trim()).sort((a,b)=>+a.slice(1)-+b.slice(1));
+  COMPTES.splice(0,COMPTES.length,"commun","p1","p2",...extra);
+}
 const compteDe = x => (x&&x.qui)||"commun";
 const mensuel = x => num(x.montant)*(FREQ[x.frequence]||1);
 // Réglages et dernier solde de chaque compte (le compte joint reprend l'ancien réglage « banque »)
@@ -876,6 +906,7 @@ banque(){
   out.push(planSortie(p));
   out.push(bloc("decouvert-"+c,"Réglages du découvert",p.aut?eur0(p.aut)+" autorisés":"à remplir",formDecouvert(c)));
   out.push(bloc("releves-"+c,"Évolution du solde",null,historiqueReleves(c)));
+  out.push(h("button",{class:"btn ghost",style:"width:100%;margin-bottom:14px",onclick:imprimerReleve},"Télécharger le relevé de compte (PDF)"));
   return out;
 },
 
@@ -1001,7 +1032,7 @@ function formDecouvert(c="commun"){
 // Carte d'un compte façon appli bancaire (accueil)
 function carteCompte(c){
   const p=prevision(c), majForm=h("div",{hidden:!!p},formSolde(c));
-  return h("div",{class:"compte c-"+c},
+  return h("div",{class:"compte c-"+(["commun","p1","p2"].includes(c)?c:"autre")},
     h("div",{class:"row between"},h("span",{class:"lib",style:"font-weight:600;opacity:1"},nomCompte(c)),h("span",{class:"lib"},p?"aujourd'hui":"")),
     p? (()=>{ const el=h("div",{class:"solde"+(p.soldeAuj<0?" neg":"")}); animerNombre(el,p.soldeAuj,eur,"solde-"+c); return el; })() : h("div",{class:"solde",style:"font-size:26px"},"Solde à saisir"),
     p? h("div",{class:"statut "+p.niveau},etatCourt(p).replace(/^./,x=>x.toUpperCase())+(p.parJour>=1?` · ${eur0(p.parJour)}/jour possibles`:"")) : null,
@@ -1284,10 +1315,10 @@ function nosComptes(){
         champ("Montant (€)",inp("montant","number",{required:true})),champ("Jusqu'au (facultatif)",inp("fin","month"))],
         v=>ajouter("revenus",{libelle:v.libelle.trim(),qui:v.qui,frequence:v.frequence,jour:Math.round(num(v.jour)),mois:auj.getMonth()+1,montant:num(v.montant),fin:v.fin||""})),
       h("h3",null,"Argent exceptionnel (prime, remboursement, vente…)"),
-      pon.slice(0,10).map(p=>item(p.libelle,`${dateLisible(p.date)}`,eur(p.montant),"good",actions("ponctuels",p))),
+      pon.slice(0,10).map(p=>item(p.libelle,`${dateLisible(p.date)} · arrive sur le ${nomCompte(compteDe(p)).replace("Compte ","compte ")}`,eur(p.montant),"good",actions("ponctuels",p))),
       formAjout([champ("Date",inp("date","date",{required:true,value:aujIso})),champ("Libellé",inp("libelle","text",{required:true})),
-        champ("Montant (€)",inp("montant","number",{required:true}))],
-        v=>ajouter("ponctuels",{date:v.date,libelle:v.libelle.trim(),qui:"commun",montant:num(v.montant)}))),
+        champ("Arrive sur",sel("qui",qOpts(),"p1")),champ("Montant (€)",inp("montant","number",{required:true}))],
+        v=>ajouter("ponctuels",{date:v.date,libelle:v.libelle.trim(),qui:v.qui||"commun",montant:num(v.montant)}))),
     sec("charges","Les prélèvements",eur0(somme(D.charges.filter(x=>actif(x,moisCourant())),mensuel))+"/mois",
       h("p",{class:"muted small"},"Pour une facture annuelle (taxe foncière…), choisissez « annuel » et le mois : la Banque la comptera le bon mois."),
       D.charges.slice().sort((a,c)=>(num(a.jour)||99)-(num(c.jour)||99)).map(c=>item(c.libelle,`${c.categorie} · ${fq(c)} · ${jr(c)} · ${nomCompte(compteDe(c))}${finTxt(c)}`,eur(c.montant),actif(c,moisCourant())?"":"muted",actions("charges",c))),
@@ -1401,12 +1432,31 @@ function reglages(){
   effacer.onclick=async()=>{ if(!effacer.dataset.arm){ effacer.dataset.arm=1; effacer.textContent="Cliquez encore pour tout effacer définitivement"; return; }
     for(const l of LISTES) for(const x of D[l].slice()) await supprimer(l,x.id);
     message="Tout a été effacé."; await majConfig({reglages:D.reglages,budgets:{},banque:null,epargne:{},clopes:{},plan:{}},true); };
-  return [formAjout([champ("Prénom 1",inp("p1","text",{value:D.reglages.p1})),champ("Prénom 2",inp("p2","text",{value:D.reglages.p2}))],
-      v=>{ message="Prénoms enregistrés."; majConfig({reglages:{p1:v.p1.trim()||"Personne 1",p2:v.p2.trim()||"Personne 2"}}); },"Enregistrer les prénoms"),
+  // Les personnes du foyer : chacune a son compte (Alexis, Eva, puis celles qu'on ajoute)
+  const cles=COMPTES.filter(c=>c!=="commun");
+  const lignes=cles.map(k=>({k,i:h("input",{type:"text",value:D.reglages[k]||"",placeholder:"Prénom","aria-label":"Prénom",style:"flex:1"})}));
+  const box=h("div");
+  const dessiner=()=>box.replaceChildren(...lignes.map((l,n)=>h("div",{class:"row",style:"margin-bottom:8px"},
+    h("span",{class:"muted small",style:"width:70px"},n<2?`Adulte ${n+1}`:"Personne"),l.i,
+    n<2||lectureSeule?null:h("button",{class:"del",type:"button",onclick(){ l.retirer=true; l.i.value=""; l.i.placeholder="(retirée à l'enregistrement)"; }},"Retirer"))));
+  dessiner();
+  const ajouterP=h("button",{class:"btn ghost small",type:"button"},"+ Ajouter une personne");
+  ajouterP.onclick=()=>{ const max=Math.max(2,...Object.keys(D.reglages).filter(k=>/^p\d+$/.test(k)).map(k=>+k.slice(1)),...lignes.map(l=>+l.k.slice(1)));
+    lignes.push({k:"p"+(max+1),i:h("input",{type:"text",placeholder:"Prénom (ex. Hugo, Lena…)","aria-label":"Prénom",style:"flex:1"})}); dessiner(); lignes[lignes.length-1].i.focus(); };
+  const enreg=h("button",{class:"btn small",type:"button"},"Enregistrer les prénoms");
+  enreg.onclick=()=>{ const r={}; for(const [n,l] of lignes.entries()){ const v=l.i.value.trim(); r[l.k]= v || (n===0?"Personne 1":n===1?"Personne 2":""); }
+    message="Prénoms enregistrés."; majConfig({reglages:r}); };
+  return [h("h3",{style:"margin-top:0"},"Les personnes du foyer"),
+    h("p",{class:"muted small"},"Chaque personne a son propre compte (carte à l'accueil, onglet Banque, « Payé avec »…). Les deux premières sont le couple, utilisées pour « Qui verse combien »."),
+    box, lectureSeule?null:h("div",{class:"row"},ajouterP,enreg),
+    h("h3",null,"Relevé de compte"),
+    h("p",{class:"muted small"},"Un relevé propre de tous vos comptes, à garder ou à imprimer. Dans la fenêtre qui s'ouvre, choisissez « Enregistrer en PDF » (sur iPhone : bouton Partager puis « Enregistrer dans Fichiers »)."),
+    h("button",{class:"btn",type:"button",onclick:imprimerReleve},"Télécharger le relevé (PDF)"),
+    h("h3",null,"Sauvegarde technique"),
     h("p",{class:"small",style:"margin-top:14px"},db?"Vos chiffres sont dans cette page privée, partagés seulement avec les personnes invitées. Fermer la page ne perd rien.":"Mode local : vos chiffres restent dans ce navigateur. Exportez régulièrement."),
-    h("div",{class:"row",style:"align-items:flex-end"},h("button",{class:"btn ghost small",type:"button",onclick:exporterJSON},"Exporter une sauvegarde"),
+    h("div",{class:"row",style:"align-items:flex-end"},h("button",{class:"btn ghost small",type:"button",onclick:exporterJSON},"Sauvegarde technique (pour restaurer)"),
       h("button",{class:"btn ghost small",type:"button",onclick:exporterCSV},"Dépenses pour Excel"),lectureSeule?null:champ("Importer une sauvegarde",fichier)),
-    h("p",{class:"muted small"},"Ne déposez jamais une sauvegarde ni le lien avec le code dans le dépôt GitHub : il est public."),
+    h("p",{class:"muted small"},"La sauvegarde technique est un fichier de données (il s'ouvre dans le Bloc-notes, c'est normal) : il sert uniquement à tout restaurer avec « Importer ». Pour lire vos comptes, utilisez le relevé PDF. Ne déposez jamais une sauvegarde ni le lien avec le code dans le dépôt GitHub : il est public."),
     (()=>{ let code=null; try{ code=localStorage.getItem("nos-sous-code"); }catch(e){} if(!code) return null;
       const b=h("button",{class:"btn danger small",type:"button",style:"margin-top:8px"},"Oublier le code sur cet appareil");
       b.onclick=()=>{ if(!b.dataset.arm){ b.dataset.arm=1; b.textContent="Cliquez encore : il faudra retaper le code famille"; return; } try{ localStorage.removeItem("nos-sous-code"); }catch(e){} location.reload(); };
@@ -1450,7 +1500,7 @@ function ouvrirSaisie(pre){
 // ================= Modifier une ligne =================
 const SCHEMAS={
   revenus:[["libelle","Libellé","text"],["qui","Arrive sur","qui"],["frequence","Fréquence","freq"],["jour","Jour d'arrivée","jour"],["mois","Mois (si pas chaque mois)","mois"],["montant","Montant (€)","num"],["fin","Jusqu'au (facultatif)","month"]],
-  ponctuels:[["date","Date","date"],["libelle","Libellé","text"],["montant","Montant (€)","num"]],
+  ponctuels:[["date","Date","date"],["libelle","Libellé","text"],["qui","Arrive sur","qui"],["montant","Montant (€)","num"]],
   charges:[["libelle","Libellé","text"],["categorie","Catégorie","catCharge"],["qui","Payé par","qui"],["frequence","Fréquence","freq"],["jour","Jour du prélèvement","jour"],["mois","Mois (si pas chaque mois)","mois"],["montant","Montant (€)","num"],["fin","Jusqu'au (facultatif)","month"]],
   credits:[["libelle","Nom","text"],["type","Type","typeCredit"],["qui","Payé par","qui"],["mensualite","Mensualité (€)","num"],["jour","Jour du prélèvement","jour"],["capitalRestant","Reste à rembourser (€)","num"],["taux","Taux (%)","num"],["dateFin","Dernière échéance (facultatif)","month"]],
   depenses:[["date","Date","date"],["categorie","Catégorie","catDep"],["libelle","Libellé","text"],["qui","Payé avec","qui"],["montant","Montant (€)","num"]],
@@ -1502,6 +1552,7 @@ function changerMode(m){ mode=m; try{ localStorage.setItem("nos-sous-mode",m); }
 document.getElementById("modebtn").onclick=()=>changerMode(mode==="simple"?"complet":"simple");
 function aller(t){ if(t==="complet"){ changerMode("complet"); return; } if(t==="gerer") sousPage=null; onglet=t; render(true); window.scrollTo(0,0); }
 function render(force){
+  majComptes();
   const a=document.activeElement;
   if(!force && a && app.contains(a) && a.matches("input,select") && a.value){ enAttente=true; return; }
   enAttente=false; majDate();
@@ -1532,6 +1583,40 @@ async function telecharger(nom, contenu, type){
   try{ const dl=window.claude && await window.claude.use("downloads");
     if(dl){ await dl.save({filename:nom,data:new Blob([contenu],{type})}); return; } }catch(e){ return; }
   const a=h("a",{href:URL.createObjectURL(new Blob([contenu],{type})),download:nom}); document.body.append(a); a.click(); a.remove();
+}
+// Relevé de compte : une page propre, imprimée ou enregistrée en PDF par le navigateur
+function imprimerReleve(){
+  majDate();
+  const zone=document.getElementById("impression")||document.body.appendChild(h("div",{id:"impression"}));
+  const T=(tetes,lignes)=>h("table",{class:"rel-t"},h("thead",null,h("tr",null,tetes.map(t=>h("th",{class:["Débit","Crédit","Montant","Solde après","Solde","Mensualité","Reste à rembourser","Virements prévus"].includes(t)&&!(t==="Crédit"&&tetes[0]==="Crédit")?"n":""},t)))),h("tbody",null,lignes));
+  const L=(...c)=>h("tr",null,c.map((x,k)=>h("td",{class:typeof x==="object"&&x&&x.n?"n":""},x&&x.t!=null?x.t:x)));
+  const N=t=>({t,n:1});
+  const mois=moisCourant(), [y,m]=mois.split("-").map(Number), blocs=[];
+  for(const c of COMPTES){
+    const p=prevision(c); if(!p) continue;
+    const passe=[]; for(let d=1; d<=auj.getDate(); d++){ const dt=new Date(y,m-1,d,12); for(const o of [...prevusLe(dt,c),...notesLe(iso(dt),c)]) passe.push([dt,o]); }
+    const avenir=[]; for(const pt of p.pts.slice(1)) for(const o of pt.ops) avenir.push([pt.d,o]);
+    blocs.push(h("section",{class:"rel-compte"},
+      h("div",{class:"rel-entete"},h("h2",null,nomCompte(c)),h("div",{class:"rel-solde"+(p.soldeAuj<0?" neg":"")},eur(p.soldeAuj))),
+      h("p",{class:"rel-meta"},`Solde estimé au ${auj.getDate()} ${MOIS[auj.getMonth()]} ${auj.getFullYear()} · dernier solde saisi : ${eur(p.b.montant)} le ${dateLisible(p.dateSaisie)}`+(p.aut?` · découvert autorisé : ${eur0(p.aut)}`:"")+` · état : ${etatCourt(p)}`),
+      h("h3",null,`Opérations de ${MOIS[m-1]} ${y} (jusqu'à aujourd'hui)`),
+      passe.length? T(["Date","Libellé","Type","Débit","Crédit"],passe.map(([d,o])=>L(`${d.getDate()}/${String(d.getMonth()+1).padStart(2,"0")}`,o.libelle,o.type,N(o.montant<0?eur(-o.montant):""),N(o.montant>0?eur(o.montant):"")))) : h("p",{class:"rel-meta"},"Aucune opération ce mois-ci."),
+      h("h3",null,"Prévu sur les 30 prochains jours"),
+      avenir.length? T(["Date","Libellé","Type","Montant","Solde après"],avenir.map(([d,o])=>L(`${d.getDate()}/${String(d.getMonth()+1).padStart(2,"0")}`,o.libelle,o.type,N(signe(o.montant)),N(eur(o.apres))))) : h("p",{class:"rel-meta"},"Rien de prévu."),
+      h("p",{class:"rel-meta"},`Point le plus bas : ${eur0(p.min.s)} le ${dateLisible(iso(p.min.d))} · fin de période : ${eur0(p.fin)}`)));
+  }
+  const pc=parCat(depMois(mois)), cats=Object.keys(pc).sort((a,b)=>pc[b]-pc[a]);
+  const credits=D.credits.map(c=>{ const f=finCredit(c); return L(c.libelle,nomCompte(compteDe(c)),N(eur(c.mensualite)),f&&f.fin?`${f.estime?"≈ ":""}${MOIS[+f.fin.slice(5)-1]} ${f.fin.slice(0,4)}`:"—",N(f&&f.estime?eur0(f.resteAuj):(num(c.capitalRestant)?eur0(c.capitalRestant):"—"))); });
+  zone.replaceChildren(
+    h("div",{class:"rel-tete"},ILLUS&&ILLUS.logo?h("span",{class:"rel-logo"},svgDe(ILLUS.logo)):null,h("div",null,h("h1",null,"Relevé de compte · Nos sous"),
+      h("p",{class:"rel-meta"},`Foyer de ${COMPTES.filter(c=>c!=="commun").map(qui).join(", ")} · édité le ${auj.getDate()} ${MOIS[auj.getMonth()]} ${auj.getFullYear()}`))),
+    ...(blocs.length? blocs : [h("p",null,"Aucun solde saisi pour l'instant.")]),
+    cats.length? h("section",{class:"rel-compte"},h("h2",null,`Dépenses notées en ${MOIS[m-1]} ${y}`),T(["Catégorie","Montant"],[...cats.map(k=>L(k,N(eur(pc[k])))),L(h("b",null,"Total"),N(eur(somme(depMois(mois)))))])) : null,
+    credits.length? h("section",{class:"rel-compte"},h("h2",null,"Crédits en cours"),T(["Crédit","Compte","Mensualité","Fin","Reste à rembourser"],credits)) : null,
+    D.livrets.length? h("section",{class:"rel-compte"},h("h2",null,"Livrets A des filles"),T(["Livret","Virements prévus","Solde"],D.livrets.map(l=>L("Livret A de "+l.prenom,N(eur0(mensuelLivret(l))+" / mois"),N(eur(soldeLivret(l))))))) : null,
+    h("p",{class:"rel-pied"},"Document établi à partir des informations saisies dans Nos sous. Les soldes « estimés » se recalent sur la banque à chaque mise à jour du solde."));
+  document.title=`Releve-Nos-sous-${aujIso}`;
+  setTimeout(()=>{ window.print(); setTimeout(()=>{ document.title="Nos sous"; },500); },50);
 }
 function exporterJSON(){ telecharger(`nos-sous-${aujIso}.json`, JSON.stringify(D,null,1), "application/json"); }
 function exporterCSV(){
