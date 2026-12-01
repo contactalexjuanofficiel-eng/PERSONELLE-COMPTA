@@ -297,6 +297,19 @@ details>.in{padding:0 16px 16px}
   .rel-t .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
   .rel-pied{margin-top:18px;color:#777;font-size:8pt;border-top:1px solid #ccd;padding-top:6px}
 }
+/* Barre du bas : le + bien centré, 2 onglets de chaque côté */
+.onglets .wrap{max-width:560px}
+.onglets button[data-t=accueil]{order:1}.onglets button[data-t=banque]{order:2}.onglets button[data-t=plus]{order:3}
+.onglets button[data-t=depenses]{order:4}.onglets button[data-t=epargne]{order:5}.onglets button[data-t=complet]{order:6}
+body.mode-simple .onglets button[data-t=depenses]{order:2}body.mode-simple .onglets button[data-t=plus]{order:3}
+body.mode-simple .onglets button[data-t=epargne]{order:4}body.mode-simple .onglets button[data-t=complet]{order:5}
+.onglets .plus span.rond{width:62px;height:62px;border-radius:31px;margin-top:-30px;border:4px solid var(--card);box-shadow:0 6px 18px rgba(18,64,224,.45)}
+.onglets .plus span.lab{font-weight:700}
+.onglets button{min-width:0;font-size:12px}
+#gererbtn.on{background:#fff;color:#1240e0}
+.gros-ajout{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:56px;font-size:17px;border-radius:16px;margin-bottom:18px}
+.gros-ajout svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2.2}
+@media(max-width:600px){.compte{min-height:0;padding:16px 18px;gap:4px}.compte .row[style*="margin-top:auto"]{padding-top:4px!important}.hero{gap:10px}}
 /* Intégration du kit graphique */
 .illus{display:block;margin:0 auto 6px;max-width:240px}
 .illus svg{display:block;width:100%;height:auto}
@@ -312,13 +325,13 @@ header h1{display:flex;align-items:center}
 
 <header><div class="wrap row between">
   <div><h1>Nos sous</h1><div class="etat" id="etat">Chargement…</div></div>
-  <button class="modebtn" id="modebtn" type="button">Mode complet</button>
+  <div class="row" style="gap:8px"><button class="modebtn" id="gererbtn" type="button" hidden>Gérer</button><button class="modebtn" id="modebtn" type="button">Mode complet</button></div>
 </div></header>
 <main class="wrap" id="app"></main>
 <nav class="onglets" id="tabs"><div class="wrap">
   <button data-t="accueil" class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Accueil</button>
   <button data-t="banque"><svg viewBox="0 0 24 24"><path d="M3 10h18M5 10v8M9 10v8M15 10v8M19 10v8M2 20h20M12 3l9 5H3z"/></svg>Banque</button>
-  <button data-t="plus" class="plus" aria-label="Ajouter une dépense"><span class="rond">+</span><span class="lab">Dépense</span></button>
+  <button data-t="plus" class="plus" aria-label="Ajouter une dépense"><span class="rond">+</span><span class="lab">Ajouter</span></button>
   <button data-t="depenses"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>Dépenses</button>
   <button data-t="epargne"><svg viewBox="0 0 24 24"><path d="M5 11a7 6 0 0 1 13-2h2v4l-2 1v3h-3v-2h-5v2H7v-3a6 6 0 0 1-2-3zM15 9h.01"/></svg>Livrets</button>
   <button data-t="gerer"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4"/></svg>Gérer</button>
@@ -847,6 +860,7 @@ accueil(){
       h("li",null,"Ensuite : chaque dépense avec le gros bouton +."))));
   // 1. Les trois comptes, comme dans l'appli de la banque
   out.push(h("div",{class:"hero comptes3"},COMPTES.map(c=>carteCompte(c))));
+  if(!lectureSeule) out.push(h("button",{class:"btn gros-ajout",onclick(){ ouvrirSaisie(); }},svgDe(ICONES.plus),"Ajouter une dépense"));
   // 3. Les 30 prochains jours en chiffres (même période que les cartes des comptes)
   const fin30=plusJours(auj,30);
   out.push(h("div",{class:"titre-section"},h("h2",null,"Les 30 prochains jours"),h("span",{class:"muted small"},`du ${dateLisible(aujIso)} au ${dateLisible(iso(fin30))}`)));
@@ -1567,7 +1581,11 @@ function render(force){
   enAttente=false; majDate();
   document.querySelectorAll("#tabs button[data-t]").forEach(b=>b.classList.toggle("on",b.dataset.t===onglet));
   document.querySelector('#tabs [data-t="plus"]').hidden=lectureSeule;
-  for(const t of ["banque","gerer"]) document.querySelector(`#tabs [data-t="${t}"]`).hidden=mode==="simple";
+  for(const t of ["banque"]) document.querySelector(`#tabs [data-t="${t}"]`).hidden=mode==="simple";
+  document.querySelector('#tabs [data-t="gerer"]').hidden=true;
+  document.getElementById("gererbtn").hidden=mode==="simple";
+  document.getElementById("gererbtn").classList.toggle("on",onglet==="gerer");
+  document.body.classList.toggle("mode-simple",mode==="simple");
   document.querySelector('#tabs [data-t="complet"]').hidden=mode!=="simple";
   document.getElementById("modebtn").textContent=mode==="simple"?"Mode complet":"Mode simple";
   if(mode==="simple" && !["accueil","depenses","epargne"].includes(onglet)) onglet="accueil";
@@ -1585,6 +1603,7 @@ app.addEventListener("focusout",()=>{ if(enAttente) setTimeout(()=>{ if(enAttent
   const rond=document.querySelector("#tabs .plus .rond"); if(rond && ICONES.plus){ rond.textContent=""; rond.append(svgDe(ICONES.plus)); }
   const h1=document.querySelector("header h1"); if(h1 && ILLUS.logo){ const l=h("span",{class:"logo","aria-hidden":"true"},svgDe(ILLUS.logo)); h1.prepend(l); }
   if(typeof ILLUS_FAVICON==="string"){ const f=document.querySelector("link[rel=icon]"); if(f) f.href=ILLUS_FAVICON; } }
+document.getElementById("gererbtn").onclick=()=>aller("gerer");
 document.getElementById("tabs").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; if(b.dataset.t==="plus") ouvrirSaisie(); else aller(b.dataset.t); };
 
 // ================= Export =================
