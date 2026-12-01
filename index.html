@@ -868,7 +868,7 @@ accueil(){
   const bl=bilan(mois), F={entrees:0,prelev:0,credits:0,livrets:0,reg:0,notees:0};
   // Ce qui est déjà noté d'aujourd'hui aux 30 prochains jours (dépenses, versements sur les livrets)
   for(let i=0;i<=30;i++) for(const o of notesLe(iso(plusJours(auj,i)))){ if(o.type==="Livret A"){ F.prelev-=o.montant; F.livrets-=o.montant; } else F.notees-=o.montant; }
-  for(let i=1;i<=30;i++) for(const o of prevusLe(plusJours(auj,i))){ if(o.montant>0) F.entrees+=o.montant; else if(o.type==="Crédit") F.credits-=o.montant; else if(o.type==="Dépense régulière") F.reg-=o.montant; else { F.prelev-=o.montant; if(o.type==="Livret A") F.livrets-=o.montant; } }
+  for(let i=0;i<=30;i++) for(const o of prevusLe(plusJours(auj,i))){ if(o.montant>0) F.entrees+=o.montant; else if(o.type==="Crédit") F.credits-=o.montant; else if(o.type==="Dépense régulière") F.reg-=o.montant; else { F.prelev-=o.montant; if(o.type==="Livret A") F.livrets-=o.montant; } }
   const vie=Math.round(somme(COMPTES,c=>estimationJour(c).v)*30), reste=F.entrees-F.prelev-F.credits-vie-F.reg-F.notees;
   out.push(h("div",{class:"tuiles"},
     tuile("Ce qui va rentrer",eur0(F.entrees),"salaires, aides, primes","vert"),
