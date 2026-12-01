@@ -559,7 +559,7 @@ const PAQUET_DEFAUT = 12.5;   // € — prix moyen d'un paquet de 20 fin 2026 (
 const TAUX_AUTORISE = 16, TAUX_NON_AUTORISE = 20; // % par an — valeurs par défaut, à corriger avec le relevé
 const COMMISSION = {normal:[8,80], fragile:[4,20]}; // € par opération / plafond par mois (Code monétaire et financier)
 
-const LISTES = ["revenus","ponctuels","charges","credits","depenses","livrets","versements","releves","virements","regulieres"];
+const LISTES = ["revenus","ponctuels","charges","credits","depenses","livrets","versements","releves","virements","regulieres","operations"];
 const COMPTES = ["commun","p1","p2"];
 const CLE = "compta-foyer-v1";
 const CATS_CHARGES = ["Logement","Énergie","Eau","Assurances","Télécom","Transport","Impôts","Enfants","Cantine / garde","Abonnements","Épargne","Autre"];
@@ -569,7 +569,7 @@ const PAS = {mensuel:1, trimestriel:3, semestriel:6, annuel:12};
 const MOIS = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
 const MOISC = ["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const vide = () => ({reglages:{p1:"Personne 1",p2:"Personne 2"},budgets:{},banque:null,comptes:{},epargne:{},clopes:{},plan:{},
-  revenus:[],ponctuels:[],charges:[],credits:[],depenses:[],livrets:[],versements:[],releves:[],virements:[],regulieres:[]});
+  revenus:[],ponctuels:[],charges:[],credits:[],depenses:[],livrets:[],versements:[],releves:[],virements:[],regulieres:[],operations:[]});
 
 let D = vide(), db = null, lectureSeule = false, message = "";
 function chargerLocal(){ try{ const o=JSON.parse(localStorage.getItem(CLE)); if(o) D=Object.assign(vide(),o); }catch(e){} }
@@ -925,6 +925,8 @@ banque(){
     h("p",{class:"muted small"},`Calcul : solde négatif × taux (${b.taux} % dans l'autorisé, ${b.tauxNA} % au-delà) ÷ 365, jour par jour. Commissions quand on dépasse le découvert autorisé : ${b.fragile?"4 € par opération, 20 € max par mois (offre clientèle fragile)":"8 € par opération, 80 € max par mois"}. Les vrais chiffres sont sur votre relevé.`)));
   out.push(planSortie(p));
   out.push(bloc("decouvert-"+c,"Réglages du découvert",p.aut?eur0(p.aut)+" autorisés":"à remplir",formDecouvert(c)));
+  const opsB=D.operations.filter(o=>(o.compte||"commun")===c).sort((a,b)=>(b.date||"").localeCompare(a.date||"")).slice(0,40);
+  if(opsB.length) out.push(bloc("ops-"+c,"Opérations de la banque",opsB.length+" dernières",opsB.map(o=>item(o.libelle,dateLisible(o.date),signe(num(o.montant)),num(o.montant)>=0?"good":""))));
   out.push(bloc("releves-"+c,"Évolution du solde",null,historiqueReleves(c)));
   out.push(h("button",{class:"btn ghost",style:"width:100%;margin-bottom:14px",onclick:imprimerReleve},"Télécharger le relevé de compte (PDF)"));
   return out;
@@ -955,7 +957,7 @@ epargne(){ return mode==="simple"? carteLivrets() : [carteLivrets(), carteCoussi
 gerer(){
   const secs=nosComptes();
   const DESC={rentre:"Salaires, CAF, primes",charges:"Électricité, assurances, box…",credits:"Prêt maison, voiture…",virements:"Entre le compte joint et vos comptes",
-    repart:"La part de chacun sur le compte joint",simu:"Tester une économie ou un regroupement de crédits",reglages:"Prénoms, sauvegarde, tout effacer"};
+    banque:"Crédit Agricole : soldes et opérations automatiques",repart:"La part de chacun sur le compte joint",simu:"Tester une économie ou un regroupement de crédits",reglages:"Prénoms, sauvegarde, tout effacer"};
   const ICO={rentre:"M12 19V5M5 12l7-7 7 7",charges:"M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",credits:"M3 7h18v10H3zM3 11h18",virements:"M4 8h14l-3-3M20 16H6l3 3",
     repart:"M12 3v18M5 8h14M7 8l-3 7h6zM17 8l-3 7h6z",simu:"M4 20l6-6 4 4 6-8",reglages:"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3"};
   const ico=d=>{ const v=document.createElementNS("http://www.w3.org/2000/svg","svg"); v.setAttribute("viewBox","0 0 24 24"); const pa=document.createElementNS("http://www.w3.org/2000/svg","path"); pa.setAttribute("d",d); v.append(pa); return v; };
@@ -965,7 +967,7 @@ gerer(){
     card(ici.contenu)];
   return [h("h2",{style:"font-size:24px"},"Gérer nos comptes"),h("p",{class:"muted"},"Ce qu'on règle une fois et qu'on modifie rarement."),
     h("div",{class:"menu"},secs.map(x=>h("button",{class:"menu-tuile",onclick(){ sousPage=x.cle; render(true); window.scrollTo(0,0); }},
-      h("span",{class:"menu-ico"},svgDe(ICONES[{charges:"prelevements",repart:"repartition",simu:"simulateur"}[x.cle]||x.cle]||ICONES.info)),
+      h("span",{class:"menu-ico"},svgDe(ICONES[{charges:"prelevements",repart:"repartition",simu:"simulateur",banque:"banque"}[x.cle]||x.cle]||ICONES.info)),
       h("span",{class:"menu-txt"},h("b",null,x.titre),h("span",{class:"muted small"},DESC[x.cle]||"")),
       h("span",{class:"menu-tot"},x.total||""),h("span",{class:"menu-fl"},"›"))))];
 },
@@ -1055,6 +1057,7 @@ function carteCompte(c){
   return h("div",{class:"compte c-"+(["commun","p1","p2"].includes(c)?c:"autre")},
     h("div",{class:"row between"},h("span",{class:"lib",style:"font-weight:600;opacity:1"},nomCompte(c)),h("span",{class:"lib"},p?"aujourd'hui":"")),
     p? (()=>{ const el=h("div",{class:"solde"+(p.soldeAuj<0?" neg":"")}); animerNombre(el,p.soldeAuj,eur,"solde-"+c); return el; })() : h("div",{class:"solde",style:"font-size:26px"},"Solde à saisir"),
+    p&&p.b.source==="banque"? h("div",{class:"lib"},`Synchronisé avec la banque le ${dateLisible(p.b.date)}`) : null,
     p? h("div",{class:"statut "+p.niveau},etatCourt(p).replace(/^./,x=>x.toUpperCase())+(p.parJour>=1?` · ${eur0(p.parJour)}/jour possibles`:"")) : null,
     p&&p.aut? jaugeDecouvert(p) : null,
     p&&!lectureSeule? h("div",{class:"row",style:"margin-top:auto;padding-top:8px"},h("button",{class:"btn small",onclick(){ majForm.hidden=!majForm.hidden; }},"Mettre à jour"),h("button",{class:"btn ghost small",onclick(){ compteSel=c; aller("banque"); }},"Détails")) : null,
@@ -1320,6 +1323,84 @@ function limites(mois){
 }
 
 // ----- Nos comptes (ce qu'on règle une fois) -----
+// ----- Connexion bancaire (Enable Banking, via la fonction serveur « banque ») -----
+let codeFamille=null;
+const ADRESSE_RETOUR="https://contactalexjuanofficiel-eng.github.io/PERSONELLE-COMPTA/";
+async function fonctionBanque(action,extra={}){
+  let r; try{ r=await fetch(SUPA.url+"/functions/v1/banque",{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPA.cle},body:JSON.stringify(Object.assign({action,code:codeFamille},extra))}); }
+  catch(e){ throw new Error("Pas de connexion internet."); }
+  const j=await r.json().catch(()=>({erreur:"Réponse illisible du serveur."}));
+  if(!r.ok||j.erreur) throw new Error(j.erreur||("Erreur "+r.status)); return j;
+}
+// Retour de la page de la banque (après validation dans Ma Banque)
+async function retourBanque(){
+  const q=new URLSearchParams(location.search); if(!q.has("state")&&!q.has("error")) return;
+  try{ history.replaceState(null,"",location.pathname); }catch(e){}
+  if(q.get("error")){ toast("La banque n'a pas donné son accord ("+q.get("error")+").",{erreur:true}); return; }
+  try{ await fonctionBanque("retour",{etat:q.get("state"),codeBanque:q.get("code")});
+    mode="complet"; try{ localStorage.setItem("nos-sous-mode","complet"); }catch(e){}
+    onglet="gerer"; sousPage="banque"; render(true); toast("Comptes reliés ! Indiquez à quel compte de l'appli correspond chacun."); }
+  catch(e){ toast(e.message,{erreur:true}); }
+}
+let boxBanque=null, boxBanqueT=0;
+function contenuBanque(){
+  if(boxBanque && Date.now()-boxBanqueT<30000) return boxBanque;
+  const box=h("div",null,h("p",{class:"muted"},"Chargement…")); boxBanque=box; boxBanqueT=Date.now();
+  if(!codeFamille){ box.replaceChildren(h("p",{class:"muted"},"La connexion bancaire n'est disponible qu'avec le code famille (lien partagé).")); return box; }
+  const etape=(n,titre,...txt)=>h("div",{class:"item"},h("div",null,h("div",{class:"t"},`${n}. ${titre}`),h("div",{class:"m"},...txt)),h("div"));
+  const lien=(url,txt)=>h("a",{href:url,target:"_blank",rel:"noopener"},txt);
+  const remplir=async()=>{
+    let e; try{ e=await fonctionBanque("etat"); }catch(err){ box.replaceChildren(h("div",{class:"tip bad"},err.message)); return; }
+    const out=[];
+    if(!e.configure){
+      const appId=h("input",{type:"text",placeholder:"ex. 1a2b3c4d-…",autocomplete:"off",style:"width:100%"});
+      const fic=h("input",{type:"file",accept:".pem,.key,.txt"});
+      const go=h("button",{class:"btn",type:"button"},"Enregistrer la clé");
+      go.onclick=async()=>{ const f=fic.files[0]; if(!appId.value.trim()||!f){ toast("Indiquez l'identifiant et choisissez le fichier .pem",{erreur:true}); return; }
+        go.disabled=true; go.textContent="Vérification…";
+        try{ const r=await fonctionBanque("configurer",{appId:appId.value.trim(),pem:await f.text()}); toast(r.avertissement?"Clé enregistrée, mais la banque répond : "+r.avertissement:"Clé enregistrée et vérifiée !",{erreur:!!r.avertissement}); remplir(); }
+        catch(err){ toast(err.message,{erreur:true}); go.disabled=false; go.textContent="Enregistrer la clé"; } };
+      out.push(h("p",null,"Pour que l'appli lise vos comptes Crédit Agricole toute seule, on passe par Enable Banking (service agréé, gratuit pour un usage personnel). Votre mot de passe bancaire ne passe jamais par l'appli : vous validez dans Ma Banque."),
+        h("p",{class:"muted small"},"À faire une seule fois, de préférence sur un ordinateur :"),
+        etape(1,"Créer votre compte gratuit",`Sur `,lien("https://enablebanking.com/sign-in/","enablebanking.com")," (bouton « Sign in » / créer un compte, avec votre e-mail)."),
+        etape(2,"Créer l'application",`Dans le panneau de contrôle → « API applications » → « Register new application » : Environment = Production, Application name = Nos sous, Allowed redirect URLs = ${ADRESSE_RETOUR}, Description = usage personnel. Validez : le site télécharge un fichier de clé (.pem) et affiche l'identifiant de l'application (Application ID). Gardez les deux.`),
+        etape(3,"Activer avec vos comptes","Toujours dans le panneau, sur votre application : « Activate by linking accounts » → choisissez votre caisse régionale Crédit Agricole → validez dans Ma Banque. Eva fait pareil pour ses comptes si elle a un accès séparé."),
+        etape(4,"Donner la clé à l'appli","Ici, collez l'Application ID et choisissez le fichier .pem :"),
+        h("div",{style:"display:grid;gap:8px;margin-top:8px"},champ("Application ID",appId),champ("Fichier de clé (.pem)",fic),go),
+        h("p",{class:"muted small"},"La clé est rangée dans le coffre-fort chiffré de votre base, jamais dans la page ni sur GitHub."));
+    } else {
+      const liens=e.liens||[];
+      out.push(h("div",{class:"tip good"},"✅ La banque est configurée."+(e.derniere?` Dernière synchro : ${new Date(e.derniere.quand).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"})}.`:" Aucune synchro pour l'instant.")+" Synchro automatique 4 fois par jour (7 h, 12 h, 17 h, 21 h)."));
+      if(e.derniere&&e.derniere.erreurs&&e.derniere.erreurs.length) out.push(h("div",{class:"tip bad"},"Problème à la dernière synchro : "+e.derniere.erreurs.join(" · ")));
+      if(liens.length){
+        out.push(h("h3",null,"Vos comptes bancaires"));
+        for(const l of liens){
+          const s=sel("c-"+l.uid,[["","— ne pas utiliser —"],...qOpts()],l.compte||""); s.onchange=async()=>{ try{ await fonctionBanque("associer",{uid:l.uid,compte:s.value}); toast("C'est noté."); remplir(); }catch(err){ toast(err.message,{erreur:true}); } };
+          const fin=l.jusqua? new Date(l.jusqua) : null, jours=fin? Math.round((fin-new Date())/864e5) : null;
+          out.push(h("div",{class:"item"},h("div",null,h("div",{class:"t"},l.nom||"Compte"),h("div",{class:"m"},[l.iban,jours!=null?`accès valable encore ${jours} jour(s)`:"",l.erreur?"⚠️ "+l.erreur:""].filter(Boolean).join(" · "))),
+            h("label",{class:"small"},"Correspond à",s)));
+          if(jours!=null && jours<15) out.push(h("div",{class:"tip warn"},`L'accès à « ${l.nom} » expire bientôt : appuyez sur « Relier un compte » pour le renouveler avec Ma Banque.`));
+        }
+      } else out.push(h("p",null,"Aucun compte relié pour l'instant."));
+      const sync=h("button",{class:"btn",type:"button"},"Synchroniser maintenant");
+      sync.onclick=async()=>{ boxBanqueT=0; sync.disabled=true; sync.textContent="Synchronisation…"; try{ const r=await fonctionBanque("sync"); toast(r.message+(r.erreurs&&r.erreurs.length?" (avec des erreurs)":""),{erreur:!!(r.erreurs&&r.erreurs.length)}); }catch(err){ toast(err.message,{erreur:true}); } remplir(); };
+      const relier=h("button",{class:"btn ghost",type:"button"},"Relier un compte Crédit Agricole");
+      relier.onclick=async()=>{ relier.disabled=true; relier.textContent="Chargement des caisses…";
+        try{ const r=await fonctionBanque("banques"); const liste=r.banques||[];
+          if(!liste.length) throw new Error("Aucune banque Crédit Agricole trouvée.");
+          const choix=sel("caisse",liste.map(b=>[b.nom,b.nom]),liste[0].nom); choix.style.width="100%";
+          const ok=h("button",{class:"btn",type:"button"},"Continuer vers Ma Banque");
+          ok.onclick=async()=>{ ok.disabled=true; try{ const c=await fonctionBanque("connecter",{banque:choix.value,redirection:ADRESSE_RETOUR}); location.href=c.url; }catch(err){ toast(err.message,{erreur:true}); ok.disabled=false; } };
+          relier.replaceWith(h("div",{style:"display:grid;gap:8px;width:100%"},champ("Votre caisse régionale",choix),ok));
+        }catch(err){ toast(err.message,{erreur:true}); relier.disabled=false; relier.textContent="Relier un compte Crédit Agricole"; } };
+      out.push(h("div",{class:"row",style:"margin-top:12px"},liens.some(l=>l.compte)?sync:null,relier));
+      out.push(h("p",{class:"muted small"},"À chaque synchro : le solde de chaque compte est mis à jour, les paiements par carte deviennent des dépenses (catégorie devinée, modifiable), et une dépense déjà notée à la main est reconnue pour ne pas la compter deux fois. Ouvrez la synchro depuis l'adresse github.io (celle enregistrée chez Enable Banking)."));
+    }
+    box.replaceChildren(...out);
+  };
+  remplir();
+  return box;
+}
 const sec=(cle,titre,total,...contenu)=>({cle,titre,total,contenu});
 function nosComptes(){
   const b=bilan(moisCourant());
@@ -1328,6 +1409,7 @@ function nosComptes(){
   const pon=D.ponctuels.slice().sort((a,c)=>(c.date||"").localeCompare(a.date||""));
   const credTri=D.credits.slice().sort((a,c)=>num(c.taux)-num(a.taux));
   return [
+    sec("banque","Banque connectée",null,sousPage==="banque"? contenuBanque() : null),
     sec("rentre","Ce qui rentre",eur0(b.revFixes)+"/mois",
       D.revenus.map(r=>item(r.libelle,`arrive sur le ${nomCompte(compteDe(r)).replace("Compte ","compte ")} · ${fq(r)} · ${jr(r)}${finTxt(r)}`,eur(r.montant),actif(r,moisCourant())?"good":"muted",actions("revenus",r))),
       formAjout([champ("Libellé",inp("libelle","text",{required:true,placeholder:"Salaire, CAF…"})),champ("Arrive sur",sel("qui",qOpts(),"p1")),
@@ -1735,7 +1817,7 @@ function brancher(){
 }
 async function demarrer(){
   const surClaude=!!(window.claude && window.claude.use);
-  const code=lireCode();
+  const code=lireCode(); codeFamille=code;
   // 1. Le lien avec le code famille : base partagée sans compte
   if(code){
     const base=baseSupa(code);
@@ -1748,7 +1830,7 @@ async function demarrer(){
           h("p",null,"Vérifiez que le téléphone est connecté à internet (wifi ou données mobiles), puis réessayez."),
           h("button",{class:"btn",style:"width:100%;min-height:52px",onclick(){ location.reload(); }},"Réessayer")))); return; }
     }
-    if(connecte){ db=base; render(true); brancher(); return; }
+    if(connecte){ db=base; render(true); brancher(); retourBanque(); return; }
   }
   // 2. Ancienne page claude.ai
   if(surClaude){
