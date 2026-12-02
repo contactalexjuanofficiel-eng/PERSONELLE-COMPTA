@@ -1,13 +1,16 @@
-// Fonction serveur « banque » de Nos sous : relie l'appli au Crédit Agricole via Enable Banking (open banking DSP2, lecture seule).
-// - Les secrets (clé privée Enable Banking, identifiant d'application) sont dans le coffre chiffré Supabase (Vault), jamais dans la page.
+// Fonction serveur « banque » de Nos sous : relie l'appli au Crédit Agricole via Enable Banking (open banking DSP2, lecture seule),
+// et envoie les alertes sur les téléphones (Web Push).
+// - Les secrets (clé privée Enable Banking, clés d'alertes) sont dans le coffre chiffré Supabase (Vault), jamais dans la page.
 // - Chaque appel venant de la page doit fournir le code famille ; la synchro automatique utilise un secret de tâche planifiée.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import webpush from "npm:web-push@3.6.7";
 import { createPrivateKey, createHash, randomBytes, sign } from "node:crypto";
 import { Buffer } from "node:buffer";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const EB = "https://api.enablebanking.com";
 const FOYER = "famille";
+const APPLI = "https://contactalexjuanofficiel-eng.github.io/PERSONELLE-COMPTA/";
 const ORIGINES = ["https://contactalexjuanofficiel-eng.github.io", "https://raw.githack.com"];
 const JOUR = 86400000;
 
@@ -19,15 +22,21 @@ const entetes = (origine: string | null) => ({
   "Vary": "Origin",
   "Content-Type": "application/json",
 });
-const b64u = (b: Buffer | string) => Buffer.from(b).toString("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+const b64u = (b: Buffer | string | Uint8Array) => Buffer.from(b as any).toString("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
 const jourIso = (d: Date) => d.toISOString().slice(0, 10);
 const hash = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 40);
 const num = (v: unknown) => { const n = parseFloat(String(v ?? "").replace(",", ".")); return isFinite(n) ? n : 0; };
+const eur = (n: number) => (Math.round(n * 100) / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+const nomCompte = (cfg: any, c: string) => c === "commun" ? "compte joint" : "compte " + ((cfg.reglages || {})[c] || c);
 
 async function secret(nom: string): Promise<string | null> {
   const { data, error } = await sb.rpc("nos_sous_secret_lire", { p_nom: nom });
   if (error) throw new Error("coffre : " + error.message);
   return data ?? null;
+}
+async function secretEcrire(nom: string, valeur: string) {
+  const { error } = await sb.rpc("nos_sous_secret_ecrire", { p_nom: nom, p_valeur: valeur });
+  if (error) throw new Error("coffre : " + error.message);
 }
 async function codeOk(code: unknown): Promise<boolean> {
   if (typeof code !== "string" || code.length < 8 || code.length > 64) return false;
@@ -51,6 +60,37 @@ async function docEcrire(collection: string, id: string, data: unknown) {
   if (error) throw new Error(error.message);
 }
 
+// ---------- alertes (Web Push) ----------
+async function clesAlertes() {
+  let pub = await secret("push_public"), priv = await secret("push_private");
+  if (!pub || !priv) {
+    const k = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    pub = b64u(new Uint8Array(await crypto.subtle.exportKey("raw", k.publicKey)));
+    priv = (await crypto.subtle.exportKey("jwk", k.privateKey)).d!;
+    await secretEcrire("push_public", pub); await secretEcrire("push_private", priv);
+  }
+  return { pub, priv };
+}
+async function envoyer(alertes: { titre: string; corps: string; tag?: string }[], seulement?: string) {
+  if (!alertes.length) return 0;
+  const abonnes: any[] = (await lire("push")) || [];
+  if (!abonnes.length) return 0;
+  const { pub, priv } = await clesAlertes();
+  webpush.setVapidDetails(APPLI, pub, priv);
+  const restants: any[] = []; let n = 0;
+  for (const a of abonnes) {
+    if (seulement && a.endpoint !== seulement) { restants.push(a); continue; }
+    let garder = true;
+    for (const al of alertes) {
+      try { await webpush.sendNotification({ endpoint: a.endpoint, keys: a.keys }, JSON.stringify({ ...al, url: APPLI }), { TTL: 86400 }); n++; }
+      catch (e: any) { if (e?.statusCode === 404 || e?.statusCode === 410) { garder = false; break; } }
+    }
+    if (garder) restants.push(a);
+  }
+  if (restants.length !== abonnes.length) await ecrire("push", restants);
+  return n;
+}
+
 // ---------- Enable Banking ----------
 async function jeton(): Promise<string> {
   const appId = await secret("eb_app_id"), pem = await secret("eb_cle");
@@ -69,7 +109,10 @@ async function eb(chemin: string, opts: RequestInit = {}) {
 }
 const masque = (iban?: string) => iban ? iban.replace(/\s/g, "").replace(/^(.{4}).*(.{4})$/, "$1 •••• $2") : "";
 
-// ---------- catégories devinées ----------
+// ---------- catégories (règles apprises d'abord, puis règles générales) ----------
+// Même calcul que cleMarchand() dans la page : les 2 premiers mots significatifs du libellé
+const MOTS_VIDES = new Set(["CB", "CARTE", "PAIEMENT", "PAR", "ACHAT", "PRLV", "SEPA", "VIR", "VIREMENT", "FACTURE", "DU", "LE", "LA", "LES", "DES", "DE", "SARL", "SAS", "SASU", "EURL", "SA", "SC", "FR", "FRA", "FRANCE", "PAYPAL", "SUMUP", "ZETTLE", "WWW", "COM", "RETRAIT", "DAB", "EUR"]);
+const cleMarchand = (txt: string) => String(txt || "").toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Z ]/g, " ").split(/\s+/).filter((m) => m.length >= 3 && !MOTS_VIDES.has(m)).slice(0, 2).join(" ");
 const REGLES: [RegExp, string][] = [
   [/LECLERC|CARREFOUR|AUCHAN|LIDL|ALDI|INTERMARCH|SUPER ?U|HYPER ?U|CASINO|MONOPRIX|FRANPRIX|NETTO|LEADER ?PRICE|GRAND FRAIS|PICARD|BIOCOOP|COLRUYT|MATCH|SPAR|DRIVE/i, "Courses"],
   [/TOTAL|ESSO|SHELL|BP |AVIA|STATION|CARBU|DYNEFF|AGIP/i, "Carburant"],
@@ -81,31 +124,44 @@ const REGLES: [RegExp, string][] = [
   [/VETERI|ANIMAL|ZOOPLUS|MAXI ?ZOO/i, "Animaux"],
   [/CANTINE|ECOLE|CRECHE|NOUNOU|JOUET|KING JOUET|JOUE CLUB/i, "Enfants"],
 ];
-const categorie = (txt: string) => (REGLES.find(([r]) => r.test(txt)) || [null, "Autre"])[1];
+const categorie = (txt: string, appris: Record<string, string>) => appris[cleMarchand(txt)] || (REGLES.find(([r]) => r.test(txt)) || [null, "Autre"])[1];
 const estCarte = (txt: string) => /\b(CB|CARTE|PAIEMENT PAR CARTE|ACHAT|RETRAIT|DAB|PAYLIB|APPLE PAY|GOOGLE PAY)\b/i.test(txt) && !/\b(PRLV|PRELEVEMENT|VIR|VIREMENT|ECHEANCE|REMBOURSEMENT PRET)\b/i.test(txt);
+const estFrais = (txt: string) => /\b(FRAIS|COMMISSION|AGIOS|INTERETS DEBITEURS|INT DEBITEURS|COTISATION|COTIS|REJET|IRREGULARITE|DEPASSEMENT|INCIDENT|TENUE DE COMPTE|LETTRE D'INFORMATION|OPPOSITION)\b/i.test(txt);
 
 // ---------- synchronisation ----------
 async function synchro() {
   const liens: any[] = (await lire("liens")) || [];
   const actifs = liens.filter((l) => l.compte);
-  if (!actifs.length) return { message: "Aucun compte bancaire associé pour l'instant." };
+  if (!actifs.length) return { message: "Aucun compte bancaire associé pour l'instant.", alertes: await alertesPrevision() };
   const maintenant = new Date(), aujourdhui = jourIso(maintenant);
   const config: any = (await docLire("foyer", "config")) || {};
   config.comptes = config.comptes || {};
-  // dépenses déjà présentes (pour reconnaître celles notées à la main)
+  const appris: Record<string, string> = config.regles || {};
+  const premiereFois = !(await lire("derniere_synchro"));
+  // dépenses déjà présentes (pour reconnaître celles notées à la main) et opérations déjà connues
   const { data: depDocs } = await sb.from("docs").select("id,data").eq("foyer", FOYER).eq("collection", "depenses");
   const manuelles = (depDocs || []).filter((d: any) => d.data && !d.data.banque);
-  const resume: string[] = [];
+  const cartesAvant = (depDocs || []).filter((d: any) => d.data && d.data.banque);
+  const { data: opsDocs } = await sb.from("docs").select("id").eq("foyer", FOYER).eq("collection", "operations");
+  const connues = new Set((opsDocs || []).map((d: any) => d.id));
+  const resume: string[] = [], alertes: { titre: string; corps: string; tag?: string }[] = [];
   let nOps = 0, nDep = 0, nRappro = 0;
   for (const l of actifs) {
     try {
+      const nom = nomCompte(config, l.compte);
       // 1. Solde : on préfère le solde comptabilisé
       const b = await eb(`/accounts/${l.uid}/balances`);
       const ordre = ["CLBD", "ITBD", "XPCD", "ITAV", "CLAV", "OPBD", "OTHR"];
       const bal = (b?.balances || []).slice().sort((x: any, y: any) => (ordre.indexOf(x.balance_type) + 99) % 99 - (ordre.indexOf(y.balance_type) + 99) % 99)[0];
       if (bal) {
-        const montant = num(bal.balance_amount?.amount);
-        config.comptes[l.compte] = { ...(config.comptes[l.compte] || {}), montant, date: aujourdhui, at: Date.now(), source: "banque" };
+        const montant = num(bal.balance_amount?.amount), avant = config.comptes[l.compte] || {};
+        const aut = num(avant.decouvert);
+        if (!premiereFois && avant.source === "banque") {
+          if (num(avant.montant) >= 0 && montant < 0) alertes.push({ titre: "🔴 Passage dans le rouge", corps: `Le ${nom} est à ${eur(montant)}.`, tag: "rouge-" + l.compte });
+          else if (aut && num(avant.montant) >= -aut && montant < -aut) alertes.push({ titre: "⛔ Limite de la banque dépassée", corps: `Le ${nom} est à ${eur(montant)} (autorisé : ${eur(-aut)}). Des frais peuvent tomber.`, tag: "limite-" + l.compte });
+          else if (num(avant.montant) < 0 && montant >= 0) alertes.push({ titre: "🟢 Retour au vert", corps: `Le ${nom} est repassé à ${eur(montant)}.`, tag: "vert-" + l.compte });
+        }
+        config.comptes[l.compte] = { ...avant, montant, date: aujourdhui, at: Date.now(), source: "banque" };
         await docEcrire("releves", "b" + hash(l.uid + aujourdhui).slice(0, 20), { compte: l.compte, date: aujourdhui, montant, banque: true });
       }
       // 2. Opérations depuis la dernière fois (ou 60 jours)
@@ -116,6 +172,9 @@ async function synchro() {
         const r = await eb(`/accounts/${l.uid}/transactions?${q}`);
         ops.push(...(r?.transactions || [])); suite = r?.continuation_key || null;
       } while (suite && ops.length < 3000);
+      // montant habituel d'un paiement carte sur ce compte (pour repérer l'inhabituel)
+      const cartes = cartesAvant.filter((d: any) => d.data.qui === l.compte).map((d: any) => num(d.data.montant)).sort((a: number, b: number) => a - b);
+      const mediane = cartes.length >= 8 ? cartes[Math.floor(cartes.length / 2)] : null;
       for (const t of ops) {
         if (t.status && t.status !== "BOOK") continue;
         const date = t.booking_date || t.value_date || t.transaction_date; if (!date) continue;
@@ -123,19 +182,25 @@ async function synchro() {
         const montant = Math.abs(brut) * (t.credit_debit_indicator ? signe : Math.sign(brut) || 1);
         const texte = [...(t.remittance_information || []), t.creditor?.name, t.debtor?.name, t.bank_transaction_code?.description].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
         const id = "b" + hash(l.uid + "|" + (t.transaction_id || t.entry_reference || `${date}|${montant}|${texte}`));
-        await docEcrire("operations", id, { compte: l.compte, date, montant, libelle: texte.slice(0, 140) || "Opération", banque: true });
-        nOps++;
+        const nouvelle = !connues.has(id) && !premiereFois && (maintenant.getTime() - Date.parse(date)) < 6 * JOUR;
+        await docEcrire("operations", id, { compte: l.compte, date, montant, libelle: texte.slice(0, 140) || "Opération", banque: true, frais: montant < 0 && estFrais(texte) });
+        connues.add(id); nOps++;
+        if (nouvelle) {
+          if (montant >= 300) alertes.push({ titre: "💶 Argent reçu", corps: `${eur(montant)} sur le ${nom} : ${texte.slice(0, 60)}`, tag: "recu-" + id });
+          else if (montant < 0 && estFrais(texte)) alertes.push({ titre: "💸 Frais bancaires", corps: `${eur(-montant)} prélevés sur le ${nom} : ${texte.slice(0, 60)}. Vous pouvez demander un geste à la banque.`, tag: "frais-" + id });
+        }
         // Les paiements par carte deviennent des dépenses de la vie courante
         if (montant < 0 && estCarte(texte)) {
           const m = -montant;
-          let cat = categorie(texte), lib = texte.replace(/^(CB|CARTE|PAIEMENT PAR CARTE|ACHAT CB)\s*/i, "").replace(/\s\d{2}\/\d{2}(\/\d{2,4})?.*$/, "").slice(0, 60) || "Paiement carte";
+          let cat = categorie(texte, appris), lib = texte.replace(/^(CB|CARTE|PAIEMENT PAR CARTE|ACHAT CB)\s*/i, "").replace(/\s\d{2}\/\d{2}(\/\d{2,4})?.*$/, "").slice(0, 60) || "Paiement carte";
           if (/RETRAIT|DAB/i.test(texte)) { cat = "Autre"; lib = "Retrait d'espèces"; }
-          // une dépense notée à la main (même compte, même montant, à 4 jours près) est remplacée
           const i = manuelles.findIndex((d: any) => (d.data.qui || "commun") === l.compte && Math.abs(num(d.data.montant) - m) < 0.005 && Math.abs(Date.parse(d.data.date) - Date.parse(date)) <= 4 * JOUR);
           if (i >= 0) {
             const man = manuelles[i].data; cat = man.categorie || cat; if (man.libelle) lib = man.libelle;
             await sb.from("docs").delete().eq("foyer", FOYER).eq("collection", "depenses").eq("id", manuelles[i].id);
             manuelles.splice(i, 1); nRappro++;
+          } else if (nouvelle && m >= 100 && mediane != null && m >= 3 * mediane) {
+            alertes.push({ titre: "👀 Dépense inhabituelle", corps: `${eur(m)} sur le ${nom} : ${lib}.`, tag: "inhab-" + id });
           }
           const existe = await docLire("depenses", id);
           await docEcrire("depenses", id, { date, categorie: existe?.categorie || cat, libelle: existe?.libelle || lib, qui: l.compte, montant: m, banque: true });
@@ -154,7 +219,28 @@ async function synchro() {
   await ecrire("derniere_synchro", { quand: maintenant.toISOString(), operations: nOps, depenses: nDep, rapprochees: nRappro, erreurs: resume });
   // Ménage : on garde 120 jours d'opérations bancaires
   await sb.from("docs").delete().eq("foyer", FOYER).eq("collection", "operations").lt("data->>date", jourIso(new Date(maintenant.getTime() - 120 * JOUR)));
-  return { message: `Synchronisé : ${nOps} opération(s), ${nDep} dépense(s) carte${nRappro ? `, ${nRappro} déjà notée(s) à la main reconnue(s)` : ""}.`, erreurs: resume };
+  const envoyees = await envoyer(alertes.slice(0, 8));
+  const prev = await alertesPrevision();
+  return { message: `Synchronisé : ${nOps} opération(s), ${nDep} dépense(s) carte${nRappro ? `, ${nRappro} déjà notée(s) à la main reconnue(s)` : ""}.`, erreurs: resume, alertes: envoyees + prev };
+}
+
+// Alerte de prévision : la page enregistre « foyer/previsions » (premier jour dans le rouge de chaque compte) ;
+// on prévient une fois par compte et par date, 3 jours à l'avance au plus.
+async function alertesPrevision() {
+  const p: any = await docLire("foyer", "previsions"); if (!p || !p.comptes) return 0;
+  const deja: Record<string, string> = (await lire("alertes_prevision")) || {};
+  const auj = jourIso(new Date()), dans3 = jourIso(new Date(Date.now() + 3 * JOUR)), jours = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+  const alertes: any[] = [];
+  for (const [c, x] of Object.entries<any>(p.comptes)) {
+    if (!x || !x.premierRouge || x.premierRouge <= auj || x.premierRouge > dans3) continue;
+    if (deja[c] === x.premierRouge) continue;
+    const d = new Date(x.premierRouge + "T12:00:00Z");
+    alertes.push({ titre: x.depasse ? "⚠️ Limite de la banque bientôt dépassée" : "⚠️ Bientôt dans le rouge", corps: `Le ${x.nom || c} passera à ${eur(num(x.montant))} ${jours[d.getUTCDay()]} ${d.getUTCDate()}${x.cause ? ` (${x.cause})` : ""}. Ouvrez Nos sous pour voir quoi faire.`, tag: "prev-" + c });
+    deja[c] = x.premierRouge;
+  }
+  if (!alertes.length) return 0;
+  await ecrire("alertes_prevision", deja);
+  return await envoyer(alertes);
 }
 
 // ---------- point d'entrée ----------
@@ -184,9 +270,7 @@ Deno.serve(async (req) => {
         if (!/^[A-Za-z0-9-]{8,80}$/.test(appId)) return repondre({ erreur: "Identifiant d'application invalide." }, 400);
         if (!/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(pem) || pem.length > 10000) return repondre({ erreur: "Ce fichier n'est pas une clé privée (.pem)." }, 400);
         try { createPrivateKey(pem); } catch { return repondre({ erreur: "La clé privée est illisible." }, 400); }
-        await sb.rpc("nos_sous_secret_ecrire", { p_nom: "eb_app_id", p_valeur: appId });
-        await sb.rpc("nos_sous_secret_ecrire", { p_nom: "eb_cle", p_valeur: pem });
-        // petit test : la liste des banques françaises
+        await secretEcrire("eb_app_id", appId); await secretEcrire("eb_cle", pem);
         try { await eb("/aspsps?country=FR"); } catch (e) { return repondre({ ok: true, avertissement: String((e as Error).message) }); }
         return repondre({ ok: true });
       }
@@ -243,6 +327,27 @@ Deno.serve(async (req) => {
       }
       case "sync":
         return repondre(await synchro());
+      // --- alertes ---
+      case "push_cle":
+        return repondre({ cle: (await clesAlertes()).pub });
+      case "abonner": {
+        const s = corps.abonnement || {};
+        if (typeof s.endpoint !== "string" || !/^https:\/\//.test(s.endpoint) || s.endpoint.length > 1000 || !s.keys?.p256dh || !s.keys?.auth) return repondre({ erreur: "Abonnement invalide." }, 400);
+        const abonnes: any[] = ((await lire("push")) || []).filter((a: any) => a.endpoint !== s.endpoint);
+        if (abonnes.length >= 10) abonnes.shift();
+        abonnes.push({ endpoint: s.endpoint, keys: { p256dh: String(s.keys.p256dh).slice(0, 200), auth: String(s.keys.auth).slice(0, 100) }, nom: String(corps.nom || "Téléphone").slice(0, 60), cree: new Date().toISOString() });
+        await ecrire("push", abonnes);
+        return repondre({ ok: true, appareils: abonnes.length });
+      }
+      case "desabonner": {
+        const ep = String(corps.endpoint || "");
+        const abonnes: any[] = ((await lire("push")) || []).filter((a: any) => a.endpoint !== ep);
+        await ecrire("push", abonnes); return repondre({ ok: true, appareils: abonnes.length });
+      }
+      case "tester": {
+        const n = await envoyer([{ titre: "🔔 Nos sous", corps: "Les alertes fonctionnent sur ce téléphone !", tag: "test" }], String(corps.endpoint || "") || undefined);
+        return repondre({ ok: true, envoyees: n });
+      }
       default:
         return repondre({ erreur: "action inconnue" }, 400);
     }
