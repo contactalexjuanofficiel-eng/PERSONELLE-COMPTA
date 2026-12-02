@@ -1355,10 +1355,12 @@ function contenuBanque(){
     if(!e.configure){
       const appId=h("input",{type:"text",placeholder:"ex. 1a2b3c4d-…",autocomplete:"off",style:"width:100%"});
       const fic=h("input",{type:"file",accept:".pem,.key,.txt"});
+      const colle=h("textarea",{rows:"5",autocomplete:"off",spellcheck:"false",placeholder:"-----BEGIN PRIVATE KEY-----\n…\n-----END PRIVATE KEY-----",style:"width:100%;font:12px monospace;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)"});
       const go=h("button",{class:"btn",type:"button"},"Enregistrer la clé");
-      go.onclick=async()=>{ const f=fic.files[0]; if(!appId.value.trim()||!f){ toast("Indiquez l'identifiant et choisissez le fichier .pem",{erreur:true}); return; }
+      go.onclick=async()=>{ const f=fic.files[0]; const texte=f? await f.text() : colle.value.trim();
+        if(!appId.value.trim()||!texte){ toast("Indiquez l'identifiant, puis choisissez le fichier .pem ou collez la clé",{erreur:true}); return; }
         go.disabled=true; go.textContent="Vérification…";
-        try{ const r=await fonctionBanque("configurer",{appId:appId.value.trim(),pem:await f.text()}); toast(r.avertissement?"Clé enregistrée, mais la banque répond : "+r.avertissement:"Clé enregistrée et vérifiée !",{erreur:!!r.avertissement}); remplir(); }
+        try{ const r=await fonctionBanque("configurer",{appId:appId.value.trim(),pem:texte}); colle.value=""; toast(r.avertissement?"Clé enregistrée, mais la banque répond : "+r.avertissement:"Clé enregistrée et vérifiée !",{erreur:!!r.avertissement}); remplir(); }
         catch(err){ toast(err.message,{erreur:true}); go.disabled=false; go.textContent="Enregistrer la clé"; } };
       out.push(h("p",null,"Pour que l'appli lise vos comptes Crédit Agricole toute seule, on passe par Enable Banking (service agréé, gratuit pour un usage personnel). Votre mot de passe bancaire ne passe jamais par l'appli : vous validez dans Ma Banque."),
         h("p",{class:"muted small"},"À faire une seule fois, de préférence sur un ordinateur :"),
@@ -1366,7 +1368,7 @@ function contenuBanque(){
         etape(2,"Créer l'application",`Dans le panneau de contrôle → « API applications » → « Register new application » : Environment = Production, Application name = Nos sous, Allowed redirect URLs = ${ADRESSE_RETOUR}, Description = usage personnel. Validez : le site télécharge un fichier de clé (.pem) et affiche l'identifiant de l'application (Application ID). Gardez les deux.`),
         etape(3,"Activer avec vos comptes","Toujours dans le panneau, sur votre application : « Activate by linking accounts » → choisissez votre caisse régionale Crédit Agricole → validez dans Ma Banque. Eva fait pareil pour ses comptes si elle a un accès séparé."),
         etape(4,"Donner la clé à l'appli","Ici, collez l'Application ID et choisissez le fichier .pem :"),
-        h("div",{style:"display:grid;gap:8px;margin-top:8px"},champ("Application ID",appId),champ("Fichier de clé (.pem)",fic),go),
+        h("div",{style:"display:grid;gap:8px;margin-top:8px"},champ("Application ID",appId),champ("Fichier de clé (.pem)",fic),champ("…ou collez ici le texte de la clé (ne le collez nulle part ailleurs)",colle),go),
         h("p",{class:"muted small"},"La clé est rangée dans le coffre-fort chiffré de votre base, jamais dans la page ni sur GitHub."));
     } else {
       const liens=e.liens||[];
