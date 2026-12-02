@@ -1,6 +1,6 @@
 // Programme d'arrière-plan de Nos sous : affiche les alertes reçues et garde une copie de la page pour l'ouverture hors ligne.
 // Aucune donnée bancaire n'est stockée ici.
-const CACHE = "nos-sous-v1";
+const CACHE = "nos-sous-v2";
 const FICHIERS = ["./", "./index.html", "./manifest.webmanifest", "./icone-192.png", "./icone-512.png", "./apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {
@@ -9,11 +9,12 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n !== CACHE).map((n) => caches.delete(n)))).then(() => self.clients.claim()));
 });
-// Page : d'abord le réseau (pour avoir toujours la dernière version), la copie seulement si on est hors ligne
+// Page : d'abord le réseau en redemandant toujours la dernière version (« no-cache »),
+// la copie seulement si on est hors ligne. Ainsi l'appli de l'écran d'accueil se met à jour toute seule.
 self.addEventListener("fetch", (e) => {
   const r = e.request;
   if (r.method !== "GET" || new URL(r.url).origin !== self.location.origin) return;
-  e.respondWith(fetch(r).then((rep) => { const copie = rep.clone(); caches.open(CACHE).then((c) => c.put(r, copie)); return rep; })
+  e.respondWith(fetch(r, { cache: "no-cache" }).then((rep) => { const copie = rep.clone(); caches.open(CACHE).then((c) => c.put(r, copie)); return rep; })
     .catch(() => caches.match(r).then((m) => m || caches.match("./index.html"))));
 });
 // Alertes

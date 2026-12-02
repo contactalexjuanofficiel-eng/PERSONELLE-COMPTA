@@ -112,7 +112,7 @@ const masque = (iban?: string) => iban ? iban.replace(/\s/g, "").replace(/^(.{4}
 // ---------- catégories (règles apprises d'abord, puis règles générales) ----------
 // Même calcul que cleMarchand() dans la page : les 2 premiers mots significatifs du libellé
 const MOTS_VIDES = new Set(["CB", "CARTE", "PAIEMENT", "PAR", "ACHAT", "PRLV", "SEPA", "VIR", "VIREMENT", "FACTURE", "DU", "LE", "LA", "LES", "DES", "DE", "SARL", "SAS", "SASU", "EURL", "SA", "SC", "FR", "FRA", "FRANCE", "PAYPAL", "SUMUP", "ZETTLE", "WWW", "COM", "RETRAIT", "DAB", "EUR"]);
-const cleMarchand = (txt: string) => String(txt || "").toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Z ]/g, " ").split(/\s+/).filter((m) => m.length >= 3 && !MOTS_VIDES.has(m)).slice(0, 2).join(" ");
+const cleMarchand = (txt: string) => String(txt || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Z ]/g, " ").split(/\s+/).filter((m) => m.length >= 3 && !MOTS_VIDES.has(m)).slice(0, 2).join(" ");
 const REGLES: [RegExp, string][] = [
   [/LECLERC|CARREFOUR|AUCHAN|LIDL|ALDI|INTERMARCH|SUPER ?U|HYPER ?U|CASINO|MONOPRIX|FRANPRIX|NETTO|LEADER ?PRICE|GRAND FRAIS|PICARD|BIOCOOP|COLRUYT|MATCH|SPAR|DRIVE/i, "Courses"],
   [/TOTAL|ESSO|SHELL|BP |AVIA|STATION|CARBU|DYNEFF|AGIP/i, "Carburant"],
@@ -132,7 +132,7 @@ const estFrais = (txt: string) => /\b(FRAIS|COMMISSION|AGIOS|INTERETS DEBITEURS|
 async function synchro() {
   const liens: any[] = (await lire("liens")) || [];
   const actifs = liens.filter((l) => l.compte);
-  if (!actifs.length) return { message: "Aucun compte bancaire associé pour l'instant.", alertes: await alertesPrevision() };
+  if (!actifs.length) return { message: "Aucun compte bancaire associé pour l'instant.", alertes: (await alertesPrevision()) + (await resumeDimanche()) };
   const maintenant = new Date(), aujourdhui = jourIso(maintenant);
   const config: any = (await docLire("foyer", "config")) || {};
   config.comptes = config.comptes || {};
@@ -220,8 +220,36 @@ async function synchro() {
   // Ménage : on garde 120 jours d'opérations bancaires
   await sb.from("docs").delete().eq("foyer", FOYER).eq("collection", "operations").lt("data->>date", jourIso(new Date(maintenant.getTime() - 120 * JOUR)));
   const envoyees = await envoyer(alertes.slice(0, 8));
-  const prev = await alertesPrevision();
+  const prev = (await alertesPrevision()) + (await resumeDimanche());
   return { message: `Synchronisé : ${nOps} opération(s), ${nDep} dépense(s) carte${nRappro ? `, ${nRappro} déjà notée(s) à la main reconnue(s)` : ""}.`, erreurs: resume, alertes: envoyees + prev };
+}
+
+// Résumé du dimanche soir (après 17 h, heure de Paris), une fois par semaine
+async function resumeDimanche() {
+  const parties = Object.fromEntries(new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "long", hour: "numeric", hour12: false, year: "numeric", month: "2-digit", day: "2-digit" })
+    .formatToParts(new Date()).map((x) => [x.type, x.value]));
+  if (parties.weekday !== "dimanche" || Number(parties.hour) < 17) return 0;
+  const dimanche = `${parties.year}-${parties.month}-${parties.day}`;
+  if ((await lire("resume_semaine")) === dimanche) return 0;
+  const jour = (n: number) => jourIso(new Date(Date.parse(dimanche + "T12:00:00Z") + n * JOUR));
+  const { data } = await sb.from("docs").select("data").eq("foyer", FOYER).eq("collection", "depenses").gte("data->>date", jour(-34));
+  const deps = (data || []).map((d: any) => d.data).filter((d: any) => d && d.date);
+  const total = (de: string, a: string) => deps.filter((d: any) => d.date >= de && d.date <= a).reduce((t: number, d: any) => t + num(d.montant), 0);
+  const cette = total(jour(-6), dimanche);
+  const avant = [1, 2, 3, 4].map((k) => total(jour(-6 - 7 * k), jour(-7 * k)));
+  const moyenne = avant.reduce((a, b) => a + b, 0) / 4;
+  let corps = `Cette semaine : ${eur(Math.round(cette))} dépensés`;
+  if (moyenne > 20) { const ecart = Math.round(cette - moyenne); corps += Math.abs(ecart) < 10 ? ", comme d'habitude." : ecart < 0 ? `, ${eur(-ecart)} de moins que d'habitude 👏` : `, ${eur(ecart)} de plus que d'habitude.`; }
+  else corps += ".";
+  const p: any = await docLire("foyer", "previsions");
+  const s = p && p.semaine;
+  if (s && s.calcule && s.calcule >= jour(-4)) {
+    if (s.prochains && s.prochains.length) corps += ` La semaine prochaine : ${s.prochains.slice(0, 3).map((x: any) => x.libelle).join(", ")} tombent.`;
+    const besoins = Object.values<any>(s.besoin || {}).filter((b) => b && b.montant >= 20).sort((a, b) => b.montant - a.montant);
+    if (besoins.length) corps += ` Il faut ${eur(Math.round(besoins[0].montant))} sur le ${besoins[0].nom}.`;
+  }
+  await ecrire("resume_semaine", dimanche);
+  return await envoyer([{ titre: "📊 Le résumé de la semaine", corps: corps.slice(0, 300), tag: "resume-" + dimanche }]);
 }
 
 // Alerte de prévision : la page enregistre « foyer/previsions » (premier jour dans le rouge de chaque compte) ;
