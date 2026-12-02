@@ -983,23 +983,23 @@ depenses(){
     mode==="simple"?null:bloc("limites","Nos limites par catégorie",null,limites(mois))];
 },
 
-epargne(){ return mode==="simple"? [carteLivrets(), carteObjectifs(), carteDefis()] : [carteLivrets(), carteObjectifs(), carteDefis(), carteCoussin()]; },
+epargne(){ return mode==="simple"? carteLivrets() : [carteLivrets(), carteCoussin()]; },
 
 gerer(){
-  const ORDRE=["banque","rentre","exceptionnel","charges","credits","virements","repart","detecte","bilan","economies","frais","alertes","simu","reglages"];
+  const ORDRE=["banque","rentre","exceptionnel","charges","credits","virements","repart","objectifs","detecte","bilan","economies","frais","alertes","simu","reglages"];
   const secs=nosComptes().sort((a,b)=>(ORDRE.indexOf(a.cle)+99)%99-(ORDRE.indexOf(b.cle)+99)%99);
   const DESC={rentre:"Salaires, CAF, pensions : ce qui revient chaque mois",exceptionnel:"Prime, remboursement, vente : une seule fois",charges:"Électricité, assurances, box…",credits:"Prêt maison, voiture…",virements:"Entre le compte joint et vos comptes",
-    banque:"Crédit Agricole : soldes et opérations automatiques",detecte:"Ce que la banque prélève chaque mois",bilan:"Ce qui est entré, sorti, les frais",frais:"Frais bancaires, abonnements à revoir",alertes:"Être prévenu avant le rouge",economies:"Ce qu'on peut renégocier, les erreurs de la banque",repart:"La part de chacun sur le compte joint",simu:"Tester une économie ou un regroupement de crédits",reglages:"Prénoms, sauvegarde, tout effacer"};
+    banque:"Crédit Agricole : soldes et opérations automatiques",detecte:"Ce que la banque prélève chaque mois",bilan:"Ce qui est entré, sorti, les frais",frais:"Frais bancaires, abonnements à revoir",alertes:"Être prévenu avant le rouge",objectifs:"Noël, vacances… et petits défis pour économiser",economies:"Ce qu'on peut renégocier, les erreurs de la banque",repart:"La part de chacun sur le compte joint",simu:"Tester une économie ou un regroupement de crédits",reglages:"Prénoms, sauvegarde, tout effacer"};
   const ICO={rentre:"M12 19V5M5 12l7-7 7 7",charges:"M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",credits:"M3 7h18v10H3zM3 11h18",virements:"M4 8h14l-3-3M20 16H6l3 3",
     repart:"M12 3v18M5 8h14M7 8l-3 7h6zM17 8l-3 7h6z",simu:"M4 20l6-6 4 4 6-8",reglages:"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3"};
   const ico=d=>{ const v=document.createElementNS("http://www.w3.org/2000/svg","svg"); v.setAttribute("viewBox","0 0 24 24"); const pa=document.createElementNS("http://www.w3.org/2000/svg","path"); pa.setAttribute("d",d); v.append(pa); return v; };
   const ici=secs.find(x=>x.cle===sousPage);
   if(ici) return [h("button",{class:"lien",style:"font-size:17px",onclick(){ sousPage=null; render(true); window.scrollTo(0,0); }},"‹ Retour"),
     h("div",{class:"titre-section"},h("h2",{style:"font-size:24px"},ici.titre),ici.total?h("span",{class:"muted"},ici.total):null),
-    card(ici.contenu)];
+    ici.cle==="objectifs"? ici.contenu : card(ici.contenu)];
   return [h("h2",{style:"font-size:24px"},"Gérer nos comptes"),h("p",{class:"muted"},"Ce qu'on règle une fois et qu'on modifie rarement."),
     h("div",{class:"menu"},secs.map(x=>h("button",{class:"menu-tuile",onclick(){ sousPage=x.cle; render(true); window.scrollTo(0,0); }},
-      h("span",{class:"menu-ico"},svgDe(ICONES[{exceptionnel:"tirelire",charges:"prelevements",repart:"repartition",simu:"simulateur",banque:"banque",detecte:"calendrier",bilan:"toutvoir",frais:"carte",alertes:"alerte",economies:"tirelire"}[x.cle]||x.cle]||ICONES.info)),
+      h("span",{class:"menu-ico"},svgDe(ICONES[{exceptionnel:"tirelire",charges:"prelevements",repart:"repartition",simu:"simulateur",banque:"banque",detecte:"calendrier",bilan:"toutvoir",frais:"carte",alertes:"alerte",economies:"tirelire",objectifs:"ok"}[x.cle]||x.cle]||ICONES.info)),
       h("span",{class:"menu-txt"},h("b",null,x.titre),h("span",{class:"muted small"},DESC[x.cle]||"")),
       h("span",{class:"menu-tot"},x.total||""),h("span",{class:"menu-fl"},"›"))))];
 },
@@ -1847,6 +1847,7 @@ function nosComptes(){
     sec("bilan","Bilan du mois",null,sousPage==="bilan"? ecranBilan() : null),
     sec("frais","Frais et abonnements",null,sousPage==="frais"? ecranFrais() : null),
     sec("economies","Économies et erreurs",(()=>{ const n=sousPage?0:anomalies().length; return n?n+" à vérifier":null; })(),sousPage==="economies"? ecranEconomies() : null),
+    sec("objectifs","Objectifs et défis",(()=>{ const n=Object.keys(D.objectifs||{}).length+Object.keys(D.defis||{}).length; return n?n+" en cours":null; })(),sousPage==="objectifs"? [carteObjectifs(),carteDefis()] : null),
     sec("alertes","Alertes sur le téléphone",null,sousPage==="alertes"? ecranAlertes() : null),
     sec("rentre","Revenus de chaque mois",eur0(b.revFixes)+"/mois",
       D.revenus.map(r=>item(r.libelle,`arrive sur le ${nomCompte(compteDe(r)).replace("Compte ","compte ")} · ${fq(r)} · ${jr(r)}${finTxt(r)}`,eur(r.montant),actif(r,moisCourant())?"good":"muted",actions("revenus",r))),
