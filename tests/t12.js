@@ -2,9 +2,15 @@ const PAGE='file://'+require('path').resolve(__dirname,'..','index.html');
 const {chromium}=require('playwright');
 const fs=require('fs'),path=require('path');
 const creer=require('./fauxserveur.js');
-// Données réalistes : celles exportées du foyer (copie locale)
-const E='/tmp/claude-0/-home-user/9416db35-c57f-5eb4-a3ac-39b3c9afb2db/scratchpad/export';
-const docs=[]; for(const c of fs.readdirSync(E)) for(const f of fs.readdirSync(path.join(E,c))) docs.push([c,f.replace('.json',''),JSON.parse(fs.readFileSync(path.join(E,c,f),'utf8'))]);
+// Foyer inventé mais réaliste (aucune vraie donnée dans le dépôt)
+const docs=[["foyer","config",{reglages:{p1:"Sam",p2:"Léa"},comptes:{commun:{date:"2026-11-30",montant:-150,decouvert:300},p1:{date:"2026-11-30",montant:420}}}],
+ ["revenus","r1",{libelle:"Salaire Sam",montant:1530,jour:1,qui:"p1",frequence:"mensuel"}],["revenus","r2",{libelle:"Salaire Léa",montant:1500,jour:5,qui:"p2",frequence:"mensuel"}],
+ ["charges","c1",{libelle:"Loyer",montant:700,jour:5,categorie:"Logement"}],["charges","c2",{libelle:"EDF",montant:62.4,jour:4,categorie:"Énergie"}],["charges","c3",{libelle:"Box internet",montant:45,jour:8,categorie:"Télécom"}],
+ ["credits","k1",{libelle:"Crédit auto",type:"Auto",mensualite:230,jour:10,capitalRestant:5400,taux:5.5}],
+ ["virements","v1",{de:"p1",vers:"commun",montant:600,jour:2}],["virements","v2",{de:"p2",vers:"commun",montant:550,jour:6}],
+ ["livrets","l1",{prenom:"Nina",soldeDepart:300,sources:[{compte:"p1",montant:10,jour:5}]}],
+ ["ponctuels","pp",{libelle:"Prime",montant:500,date:"2026-12-15",qui:"p1"}],
+ ["depenses","d1",{date:"2026-11-28",montant:64,libelle:"Courses",categorie:"Courses",qui:"commun"}],["depenses","d2",{date:"2026-11-29",montant:12,libelle:"Tabac",categorie:"Clopes",qui:"p1"}]];
 (async()=>{const b=await chromium.launch();
 const cas=[["pc-complet-clair",{width:1400,height:950},"complet","light"],["pc-complet-sombre",{width:1400,height:950},"complet","dark"],["tel-simple-clair",{width:390,height:844},"simple","light"],["tel-complet-sombre",{width:390,height:844},"complet","dark"]];
 for(const [nom,vp,mode,cs] of cas){
