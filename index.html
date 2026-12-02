@@ -1,6 +1,11 @@
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://xbeiurguwhemeuahmyrl.supabase.co; img-src data: blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
-<link rel="icon" href="data:,">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://xbeiurguwhemeuahmyrl.supabase.co; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; object-src 'none'; worker-src 'self'; manifest-src 'self'">
+<link rel="icon" href="icone-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#1240e0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nos sous">
 <meta name="theme-color" content="#1240e0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Nos sous">
@@ -157,6 +162,8 @@ details>.in{padding:0 16px 16px}
 .tuile .v{font:700 clamp(22px,2.4vw,28px)/1.2 "Space Grotesk",Inter,sans-serif;margin-top:4px;white-space:nowrap}
 .tuile.vert .v{color:var(--good)}.tuile.rouge .v{color:var(--bad)}
 .tuile .s{font-size:13px;color:var(--muted);margin-top:2px}
+.tuile.cliquable{cursor:pointer;transition:transform .12s,box-shadow .12s}.tuile.cliquable:hover{box-shadow:0 4px 14px rgba(0,0,0,.15)}.tuile.cliquable:active{transform:scale(.98)}
+.tuile .fl{font-size:12px;color:var(--muted);margin-top:8px;font-weight:600;opacity:.85}
 .g3{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
 .g3>.col{display:grid;gap:14px;align-content:start}
 .g3 details,.g3 .card{margin-bottom:0}
@@ -569,7 +576,7 @@ const FREQ = {mensuel:1, trimestriel:1/3, semestriel:1/6, annuel:1/12};
 const PAS = {mensuel:1, trimestriel:3, semestriel:6, annuel:12};
 const MOIS = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
 const MOISC = ["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
-const vide = () => ({reglages:{p1:"Personne 1",p2:"Personne 2"},budgets:{},banque:null,comptes:{},epargne:{},clopes:{},plan:{},
+const vide = () => ({reglages:{p1:"Personne 1",p2:"Personne 2"},budgets:{},banque:null,comptes:{},epargne:{},clopes:{},plan:{},regles:{},ignores:{},
   revenus:[],ponctuels:[],charges:[],credits:[],depenses:[],livrets:[],versements:[],releves:[],virements:[],regulieres:[],operations:[]});
 
 let D = vide(), db = null, lectureSeule = false, message = "";
@@ -627,7 +634,7 @@ async function supprimer(liste, id){
   if(db){ try{ await db.collection(liste).doc(id).delete(); }catch(e){ erreur(e); } }
   else { D[liste]=D[liste].filter(x=>x.id!==id); sauverLocal(); render(true); }
 }
-const CONFIG = ["reglages","budgets","banque","comptes","epargne","clopes","plan"];
+const CONFIG = ["reglages","budgets","banque","comptes","epargne","clopes","plan","regles","ignores"];
 async function majConfig(patch, remplacer){
   const fusion=(a,b)=>{ if(!b||typeof b!=="object"||Array.isArray(b)||!a||typeof a!=="object") return b; const o=Object.assign({},a); for(const [k,v] of Object.entries(b)) o[k]=fusion(a[k],v); return o; };
   for(const [k,v] of Object.entries(patch)) D[k] = remplacer? v : fusion(D[k],v);
@@ -670,6 +677,8 @@ function btnDel(liste, id){
   return b;
 }
 const actions = (liste,x) => lectureSeule? null : h("div",{class:"a"},h("button",{class:"mod",type:"button",onclick(){ ouvrirEdition(liste,x); }},"Modifier"),btnDel(liste,x.id));
+const tuile=(l,v,sous,cl,action)=>h("div",{class:"tuile "+(cl||"")+(action?" cliquable":""),role:action?"button":null,tabindex:action?"0":null,onclick:action||null,
+  onkeydown:action?(e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); action(); } }):null},h("div",{class:"l"},l),h("div",{class:"v"},v),sous?h("div",{class:"s"},sous):null,action?h("div",{class:"fl"},"Voir le détail ›"):null);
 const item = (titre, meta, valeur, cl, act) => h("div",{class:"item"},h("div",null,h("div",{class:"t"},titre),meta?h("div",{class:"m"},meta):null),h("div",{class:"v "+(cl||"")},valeur),act||null);
 function formAjout(champs, onSubmit, texte="Ajouter"){
   if(lectureSeule) return null;
@@ -865,19 +874,29 @@ accueil(){
   // 3. Les 30 prochains jours en chiffres (même période que les cartes des comptes)
   const fin30=plusJours(auj,30);
   out.push(h("div",{class:"titre-section"},h("h2",null,"Les 30 prochains jours"),h("span",{class:"muted small"},`du ${dateLisible(aujIso)} au ${dateLisible(iso(fin30))}`)));
-  const tuile=(l,v,s,cl)=>h("div",{class:"tuile "+(cl||"")},h("div",{class:"l"},l),h("div",{class:"v"},v),s?h("div",{class:"s"},s):null);
-  const bl=bilan(mois), F={entrees:0,prelev:0,credits:0,livrets:0,reg:0,notees:0};
+  const bl=bilan(mois), F={entrees:0,prelev:0,credits:0,livrets:0,reg:0,notees:0}, L={entrees:[],prelev:[],credits:[],dep:[]};
   // Ce qui est déjà noté d'aujourd'hui aux 30 prochains jours (dépenses, versements sur les livrets)
-  for(let i=0;i<=30;i++) for(const o of notesLe(iso(plusJours(auj,i)))){ if(o.type==="Livret A"){ F.prelev-=o.montant; F.livrets-=o.montant; } else F.notees-=o.montant; }
-  for(let i=0;i<=30;i++) for(const o of prevusLe(plusJours(auj,i))){ if(o.montant>0) F.entrees+=o.montant; else if(o.type==="Crédit") F.credits-=o.montant; else if(o.type==="Dépense régulière") F.reg-=o.montant; else { F.prelev-=o.montant; if(o.type==="Livret A") F.livrets-=o.montant; } }
+  for(let i=0;i<=30;i++) for(const o of notesLe(iso(plusJours(auj,i)))){ (o.type==="Livret A"?L.prelev:L.dep).push([plusJours(auj,i),o]); if(o.type==="Livret A"){ F.prelev-=o.montant; F.livrets-=o.montant; } else F.notees-=o.montant; }
+  for(let i=0;i<=30;i++) for(const o of prevusLe(plusJours(auj,i))){ L[o.montant>0?"entrees":o.type==="Crédit"?"credits":o.type==="Dépense régulière"?"dep":"prelev"].push([plusJours(auj,i),o]); if(o.montant>0) F.entrees+=o.montant; else if(o.type==="Crédit") F.credits-=o.montant; else if(o.type==="Dépense régulière") F.reg-=o.montant; else { F.prelev-=o.montant; if(o.type==="Livret A") F.livrets-=o.montant; } }
   const vie=Math.round(somme(COMPTES,c=>estimationJour(c).v)*30), reste=F.entrees-F.prelev-F.credits-vie-F.reg-F.notees;
   out.push(h("div",{class:"tuiles"},
-    tuile("Ce qui va rentrer",eur0(F.entrees),"salaires, aides, primes","vert"),
-    tuile("Prélèvements",eur0(F.prelev),F.livrets?`dont livrets des filles ${eur0(F.livrets)}`:"factures, assurances…"),
-    tuile("Crédits",eur0(F.credits),`${pct0(bl.endettement)} des revenus`+(bl.endettement>0.35?" (trop)":""),bl.endettement>0.35?"rouge":""),
-    tuile("Dépenses courantes",eur0(vie+F.reg+F.notees),[F.notees?`notées ${eur0(F.notees)}`:"",F.reg?`régulières ${eur0(F.reg)}`:"",vie?`estimées ${eur0(vie)}`:""].filter(Boolean).join(" + ")||"aucune pour l'instant"),
-    tuile(reste>=0?"Il en reste":"Il en manque",eur0(Math.abs(reste)),"ce qui rentre moins tout ce qui sort",reste>=0?"vert":"rouge")));
+    tuile("Ce qui va rentrer",eur0(F.entrees),"salaires, aides, primes","vert",()=>detail30("Ce qui va rentrer",L.entrees,F.entrees,"rentre")),
+    tuile("Prélèvements",eur0(F.prelev),F.livrets?`dont livrets des filles ${eur0(F.livrets)}`:"factures, assurances…","",()=>detail30("Prélèvements",L.prelev,F.prelev,"charges")),
+    tuile("Crédits",eur0(F.credits),`${pct0(bl.endettement)} des revenus`+(bl.endettement>0.35?" (trop)":""),bl.endettement>0.35?"rouge":"",()=>detail30("Crédits",L.credits,F.credits,"credits")),
+    tuile("Dépenses courantes",eur0(vie+F.reg+F.notees),[F.notees?`notées ${eur0(F.notees)}`:"",F.reg?`régulières ${eur0(F.reg)}`:"",vie?`estimées ${eur0(vie)}`:""].filter(Boolean).join(" + ")||"aucune pour l'instant","",
+      ()=>detail30("Dépenses courantes",L.dep,vie+F.reg+F.notees,"depenses",vie?h("div",{class:"tip info"},`En plus : ${eur0(vie)} de dépenses de tous les jours estimées (courses, essence…), d'après vos dépenses des derniers mois. Elles n'ont pas de date précise.`):null)),
+    tuile(reste>=0?"Il en reste":"Il en manque",eur0(Math.abs(reste)),"ce qui rentre moins tout ce qui sort",reste>=0?"vert":"rouge",()=>ouvrirFeuille(reste>=0?"Il en reste":"Il en manque",[
+      item("Ce qui va rentrer","salaires, aides, primes","+ "+eur0(F.entrees),"good"),item("Prélèvements","factures, assurances, livrets","− "+eur0(F.prelev)),
+      item("Crédits",null,"− "+eur0(F.credits)),item("Dépenses courantes","notées, régulières et estimées","− "+eur0(vie+F.reg+F.notees)),
+      h("div",{class:"item",style:"font-weight:700"},h("div",{class:"t"},reste>=0?"Il en reste":"Il en manque"),h("div",{class:"v "+(reste>=0?"good":"bad")},eur0(Math.abs(reste)))),
+      h("p",{class:"muted small"},"Tous comptes réunis, du "+dateLisible(aujIso)+" au "+dateLisible(iso(fin30))+". Le détail par compte est dans l'onglet Banque.")]))));
   for(const pr of ps){ const t=pourquoiRouge(pr); if(t) out.push(t); }
+  // Ce que la banque a appris : prélèvements à noter, bilan du mois qui vient de finir
+  if(!lectureSeule && D.operations.length){ const n=suggestions().length;
+    if(n) out.push(h("div",{class:"tip info cliquable",style:"margin-bottom:12px",role:"button",tabindex:"0",onclick(){ onglet="gerer"; sousPage="detecte"; render(true); window.scrollTo(0,0); }},
+      `La banque a repéré ${n} prélèvement(s) ou revenu(s) à vérifier. Toucher ici pour les voir →`));
+    if(auj.getDate()<=7) out.push(h("div",{class:"tip good cliquable",style:"margin-bottom:12px",role:"button",tabindex:"0",onclick(){ moisBilan=moisDecal(moisCourant(),-1); onglet="gerer"; sousPage="bilan"; render(true); window.scrollTo(0,0); }},
+      `Le bilan de ${MOIS[+moisDecal(moisCourant(),-1).slice(5)-1]} est prêt : ce qui est entré, sorti, les frais. Toucher ici pour le voir →`)); }
   // 4. Opérations, clopes, livrets
   const proch=prochains(ps,5);
   const dern=D.depenses.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
@@ -958,7 +977,7 @@ epargne(){ return mode==="simple"? carteLivrets() : [carteLivrets(), carteCoussi
 gerer(){
   const secs=nosComptes();
   const DESC={rentre:"Salaires, CAF, primes",charges:"Électricité, assurances, box…",credits:"Prêt maison, voiture…",virements:"Entre le compte joint et vos comptes",
-    banque:"Crédit Agricole : soldes et opérations automatiques",repart:"La part de chacun sur le compte joint",simu:"Tester une économie ou un regroupement de crédits",reglages:"Prénoms, sauvegarde, tout effacer"};
+    banque:"Crédit Agricole : soldes et opérations automatiques",detecte:"Ce que la banque prélève chaque mois",bilan:"Ce qui est entré, sorti, les frais",frais:"Frais bancaires, abonnements à revoir",alertes:"Être prévenu avant le rouge",repart:"La part de chacun sur le compte joint",simu:"Tester une économie ou un regroupement de crédits",reglages:"Prénoms, sauvegarde, tout effacer"};
   const ICO={rentre:"M12 19V5M5 12l7-7 7 7",charges:"M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",credits:"M3 7h18v10H3zM3 11h18",virements:"M4 8h14l-3-3M20 16H6l3 3",
     repart:"M12 3v18M5 8h14M7 8l-3 7h6zM17 8l-3 7h6z",simu:"M4 20l6-6 4 4 6-8",reglages:"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3"};
   const ico=d=>{ const v=document.createElementNS("http://www.w3.org/2000/svg","svg"); v.setAttribute("viewBox","0 0 24 24"); const pa=document.createElementNS("http://www.w3.org/2000/svg","path"); pa.setAttribute("d",d); v.append(pa); return v; };
@@ -968,7 +987,7 @@ gerer(){
     card(ici.contenu)];
   return [h("h2",{style:"font-size:24px"},"Gérer nos comptes"),h("p",{class:"muted"},"Ce qu'on règle une fois et qu'on modifie rarement."),
     h("div",{class:"menu"},secs.map(x=>h("button",{class:"menu-tuile",onclick(){ sousPage=x.cle; render(true); window.scrollTo(0,0); }},
-      h("span",{class:"menu-ico"},svgDe(ICONES[{charges:"prelevements",repart:"repartition",simu:"simulateur",banque:"banque"}[x.cle]||x.cle]||ICONES.info)),
+      h("span",{class:"menu-ico"},svgDe(ICONES[{charges:"prelevements",repart:"repartition",simu:"simulateur",banque:"banque",detecte:"calendrier",bilan:"toutvoir",frais:"carte",alertes:"alerte"}[x.cle]||x.cle]||ICONES.info)),
       h("span",{class:"menu-txt"},h("b",null,x.titre),h("span",{class:"muted small"},DESC[x.cle]||"")),
       h("span",{class:"menu-tot"},x.total||""),h("span",{class:"menu-fl"},"›"))))];
 },
@@ -1063,6 +1082,25 @@ function carteCompte(c){
     p&&p.aut? jaugeDecouvert(p) : null,
     p&&!lectureSeule? h("div",{class:"row",style:"margin-top:auto;padding-top:8px"},h("button",{class:"btn small",onclick(){ majForm.hidden=!majForm.hidden; }},"Mettre à jour"),h("button",{class:"btn ghost small",onclick(){ compteSel=c; aller("banque"); }},"Détails")) : null,
     majForm);
+}
+// Fenêtre de détail (feuille qui monte du bas)
+function ouvrirFeuille(titre,contenu){
+  const fermer=()=>saisie.replaceChildren();
+  const voile=h("div",{class:"voile"},h("div",{class:"feuille"},h("div",{class:"row between"},h("h2",{style:"margin:0"},titre),h("button",{type:"button",class:"del",onclick:fermer},"Fermer")),contenu));
+  voile.onclick=e=>{ if(e.target===voile) fermer(); };
+  saisie.replaceChildren(voile); return fermer;
+}
+// Détail d'une carte « Les 30 prochains jours » : chaque opération avec sa date et son compte
+function detail30(titre,lignes,total,ou,extra){
+  let fermer=()=>{};
+  const aller2=()=>{ fermer(); if(ou==="depenses") aller("depenses"); else { onglet="gerer"; sousPage=ou; render(true); window.scrollTo(0,0); } };
+  const tri=lignes.slice().sort((a,b)=>a[0]-b[0]);
+  const contenu=[h("p",{class:"muted small",style:"margin-top:0"},`${tri.length} opération(s) du ${dateLisible(aujIso)} au ${dateLisible(iso(plusJours(auj,30)))} · total ${eur0(total)}`),
+    tri.length? tri.map(([d,o])=>item(o.libelle||o.type||"—",`${jourSemaine(d)} ${d.getDate()} ${MOIS[d.getMonth()]}`+(o.compte||o.qui?` · ${nomCompte(o.compte||o.qui)}`:""),eur(Math.abs(o.montant)),o.montant>0?"good":""))
+      : h("p",{class:"muted"},"Rien de prévu sur cette période."),
+    extra||null,
+    lectureSeule? null : h("button",{class:"btn",type:"button",style:"width:100%;min-height:50px;margin-top:12px",onclick:aller2},ou==="depenses"?"Voir toutes les dépenses":"Ajouter ou modifier")];
+  fermer=ouvrirFeuille(titre,contenu);
 }
 // Explication en clair : pourquoi ce compte passe dans le rouge
 function pourquoiRouge(p){
@@ -1416,6 +1454,200 @@ function contenuBanque(){
   remplir();
   return box;
 }
+// ================= L'appli apprend des opérations de la banque =================
+// Même découpage que le serveur : les 2 premiers mots utiles du libellé (« PRLV SEPA EDF CLIENTS » → « EDF CLIENTS »)
+const MOTS_VIDES = new Set(["CB","CARTE","PAIEMENT","PAR","ACHAT","PRLV","SEPA","VIR","VIREMENT","FACTURE","DU","LE","LA","LES","DES","DE","SARL","SAS","SASU","EURL","SA","SC","FR","FRA","FRANCE","PAYPAL","SUMUP","ZETTLE","WWW","COM","RETRAIT","DAB","EUR"]);
+const cleMarchand = txt => String(txt||"").toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^A-Z ]/g," ").split(/\s+/).filter(m=>m.length>=3 && !MOTS_VIDES.has(m)).slice(0,2).join(" ");
+const estFraisTxt = txt => /\b(FRAIS|COMMISSION|AGIOS|INTERETS DEBITEURS|INT DEBITEURS|COTISATION|COTIS|REJET|IRREGULARITE|DEPASSEMENT|INCIDENT|TENUE DE COMPTE|LETTRE D'INFORMATION|OPPOSITION)\b/i.test(txt||"");
+const ABONNEMENTS = /NETFLIX|SPOTIFY|DEEZER|DISNEY|AMAZON|PRIME VIDEO|CANAL|APPLE|ITUNES|ICLOUD|GOOGLE|YOUTUBE|SFR|ORANGE|BOUYGUES|FREE MOBILE|FREEBOX|SOSH|RED BY|BASIC FIT|FITNESS|KEEP COOL|ADOBE|MICROSOFT|PLAYSTATION|XBOX|NINTENDO|DAZN|BEIN|AUDIBLE|UBER ONE|DEL ?IVEROO|CRUNCHYROLL|PARAMOUNT|MAX |MOLOTOV|LYDIA|TINDER|MEETIC|NORTON|AVAST|NORD ?VPN/i;
+const mediane = t => { const s=t.slice().sort((a,b)=>a-b); return s.length? s[Math.floor(s.length/2)] : 0; };
+const fraisOp = o => o.montant<0 && (o.frais || estFraisTxt(o.libelle));
+
+// Les opérations qui reviennent chaque mois (même marchand, montant proche)
+function recurrentes(){
+  const prenoms=[D.reglages.p1,D.reglages.p2].map(x=>cleMarchand(x)).filter(Boolean);
+  const groupes=new Map();
+  for(const o of D.operations){ const cle=cleMarchand(o.libelle); if(!cle || !o.date || fraisOp(o)) continue;
+    if(prenoms.some(p=>p && cle.includes(p.split(" ")[0]))) continue; // virements entre nous : pas un prélèvement
+    const k=(o.compte||"commun")+"|"+(o.montant<0?"-":"+")+"|"+cle;
+    if(!groupes.has(k)) groupes.set(k,{cle,compte:o.compte||"commun",sens:o.montant<0?-1:1,ops:[]});
+    groupes.get(k).ops.push(o); }
+  const res=[];
+  for(const g of groupes.values()){
+    const mt=mediane(g.ops.map(o=>Math.abs(o.montant)));
+    const proches=g.ops.filter(o=>Math.abs(Math.abs(o.montant)-mt)<=Math.max(2,mt*0.15));
+    const mois=new Set(proches.map(o=>o.date.slice(0,7)));
+    if(mois.size<2) continue;
+    const der=proches.slice().sort((a,b)=>b.date.localeCompare(a.date))[0];
+    res.push({...g, montant:Math.round(mt*100)/100, dernier:Math.abs(der.montant), jour:Math.round(mediane(proches.map(o=>+o.date.slice(8,10)))), nbMois:mois.size, libelle:der.libelle});
+  }
+  return res;
+}
+// Compare avec ce qui est déjà noté : à ajouter, ou montant à mettre à jour
+function suggestions(){
+  const ign=D.ignores||{}, out=[];
+  for(const r of recurrentes()){
+    if(ign[r.cle]) continue;
+    const listes = r.sens<0? [["charges","montant"],["credits","mensualite"]] : [["revenus","montant"]];
+    let trouve=null;
+    for(const [liste,champ] of listes) for(const x of D[liste]){ if(compteDe(x)!==r.compte) continue;
+      const memeNom=cleMarchand(x.libelle) && (cleMarchand(x.libelle)===r.cle || r.cle.includes(cleMarchand(x.libelle).split(" ")[0]) || cleMarchand(x.libelle).includes(r.cle.split(" ")[0]));
+      const memeMontant=Math.abs(num(x[champ])-r.montant)<=Math.max(1,r.montant*0.03);
+      if(memeNom || memeMontant){ trouve={liste,champ,x,memeMontant}; break; } }
+    if(trouve && trouve.memeMontant) continue;
+    if(trouve) out.push({type:"maj",r,...trouve});
+    else out.push({type:"ajout",r});
+  }
+  return out.sort((a,b)=>b.r.montant-a.r.montant);
+}
+const libelleJoli = cle => cle.toLowerCase().replace(/\b\w/g,m=>m.toUpperCase());
+function ecranDetecte(){
+  if(!D.operations.length) return [h("p",{class:"muted"},"Reliez d'abord votre banque (Gérer → Banque connectée). Après 2 mois d'opérations, l'appli reconnaît toute seule vos prélèvements et vos salaires.")];
+  const sug=suggestions();
+  const out=[h("p",{class:"muted small",style:"margin-top:0"},"L'appli regarde les opérations de la banque : ce qui revient chaque mois avec un montant proche est un prélèvement ou un revenu. Un toucher suffit pour le noter.")];
+  if(!sug.length) out.push(h("div",{class:"tip good"},"Tout est à jour : vos prélèvements et revenus notés correspondent à ce que voit la banque."));
+  for(const s of sug){ const r=s.r, nomC=nomCompte(r.compte);
+    const ign=h("button",{class:"btn ghost small",type:"button",onclick(){ majConfig({ignores:{[r.cle]:true}}); toast("D'accord, on ne le proposera plus."); }},"Ignorer");
+    if(s.type==="maj"){
+      const ok=h("button",{class:"btn small",type:"button",async onclick(){ await modifier(s.liste,s.x.id,{[s.champ]:r.dernier}); toast(`« ${s.x.libelle} » mis à jour : ${eur(r.dernier)}.`); }},`Mettre ${eur(r.dernier)}`);
+      out.push(h("div",{class:"item",style:"flex-wrap:wrap;gap:8px"},h("div",{style:"flex:1 1 220px"},h("div",{class:"t"},s.x.libelle),
+        h("div",{class:"m"},`Noté ${eur(num(s.x[s.champ]))}, la banque a prélevé ${eur(r.dernier)} (${nomC}, vers le ${r.jour})`)),h("div",{class:"row"},ok,ign)));
+    } else {
+      const liste=r.sens<0?"charges":"revenus";
+      const ok=h("button",{class:"btn small",type:"button",async onclick(){
+        const o={libelle:libelleJoli(r.cle),qui:r.compte,frequence:"mensuel",jour:r.jour,mois:auj.getMonth()+1,montant:r.montant,fin:""};
+        if(liste==="charges") Object.assign(o,{categorie:ABONNEMENTS.test(r.libelle)?"Abonnements":"Autre"});
+        if(await ajouter(liste,o)) toast(`« ${o.libelle} » ajouté ${liste==="charges"?"aux prélèvements":"à ce qui rentre"}.`); }},"Ajouter");
+      out.push(h("div",{class:"item",style:"flex-wrap:wrap;gap:8px"},h("div",{style:"flex:1 1 220px"},h("div",{class:"t"},libelleJoli(r.cle)+(r.sens<0?" (prélèvement)":" (revenu)")),
+        h("div",{class:"m"},`${eur(r.montant)} vers le ${r.jour} de chaque mois · ${nomC} · vu ${r.nbMois} mois`)),h("div",{class:"row"},ok,ign)));
+    }
+  }
+  if(Object.keys(D.ignores||{}).length) out.push(h("button",{class:"lien small",type:"button",onclick(){ majConfig({ignores:{}},true); }},"Revoir aussi ceux que j'ai ignorés"));
+  return out;
+}
+
+// Frais bancaires et abonnements
+function ecranFrais(){
+  if(!D.operations.length) return [h("p",{class:"muted"},"Reliez d'abord votre banque : l'appli repérera toute seule les frais et les abonnements.")];
+  const out=[];
+  const frais=D.operations.filter(fraisOp).sort((a,b)=>b.date.localeCompare(a.date));
+  const parMois={}; for(const o of frais) parMois[o.date.slice(0,7)]=(parMois[o.date.slice(0,7)]||0)-o.montant;
+  const total=somme(frais,o=>-o.montant);
+  out.push(h("h3",{style:"margin-top:0"},"Les frais de la banque"));
+  if(!frais.length) out.push(h("div",{class:"tip good"},"Aucun frais bancaire repéré sur les opérations reçues. Bravo !"));
+  else {
+    out.push(h("div",{class:"tip "+(total>30?"bad":"warn")},`${eur(total)} de frais sur les opérations reçues (${Object.keys(parMois).length} mois). `,
+      "Ces frais ne sont pas une fatalité : appelez votre conseiller, demandez un « geste commercial » (remboursement) et, si les fins de mois sont dures, l'« offre clientèle fragile » qui plafonne les frais à 20 € par mois."));
+    out.push(...Object.entries(parMois).sort((a,b)=>b[0].localeCompare(a[0])).map(([m,v])=>{ const [y,mm]=m.split("-");
+      return item(`${MOIS[+mm-1]} ${y}`,frais.filter(o=>o.date.startsWith(m)).map(o=>o.libelle.slice(0,40)).slice(0,3).join(" · "),eur(v),"bad"); }));
+  }
+  out.push(h("h3",null,"Les abonnements"));
+  const abos=recurrentes().filter(r=>r.sens<0 && (ABONNEMENTS.test(r.libelle)||ABONNEMENTS.test(r.cle) || r.montant<=30));
+  if(!abos.length) out.push(h("p",{class:"muted"},"Aucun abonnement repéré pour l'instant (il faut 2 mois d'opérations)."));
+  else {
+    const parAn=somme(abos,r=>r.montant)*12;
+    out.push(h("p",{class:"muted small"},`Ce qui part tout seul chaque mois. Ensemble : ${eur0(somme(abos,r=>r.montant))} par mois, soit ${eur0(parAn)} par an. Pour chacun : est-ce qu'on s'en sert vraiment ?`));
+    out.push(...abos.sort((a,b)=>b.montant-a.montant).map(r=>item(libelleJoli(r.cle),`${nomCompte(r.compte)} · vers le ${r.jour} · ${eur0(r.montant*12)} par an`,eur(r.montant)+"/mois","")));
+  }
+  return out;
+}
+
+// Bilan d'un mois, d'après les opérations de la banque et les dépenses notées
+let moisBilan=null;
+function joursRouge(c,mois){
+  const b=D.comptes[c]; if(!b || b.source!=="banque" || !b.date) return null;
+  const ops=D.operations.filter(o=>(o.compte||"commun")===c);
+  const debut=mois+"-01", finM=mois+"-"+String(joursDans(mois)).padStart(2,"0");
+  if(!ops.length || ops.reduce((m,o)=>o.date<m?o.date:m,"9999")>debut) return null; // pas assez d'historique
+  let n=0;
+  for(let j=1;j<=joursDans(mois);j++){ const d=mois+"-"+String(j).padStart(2,"0"); if(d>aujIso || d>b.date) break;
+    const solde=num(b.montant)-somme(ops.filter(o=>o.date>d && o.date<=b.date),o=>o.montant); if(solde<0) n++; }
+  return n;
+}
+function ecranBilan(){
+  if(!moisBilan) moisBilan=moisDecal(moisCourant(),auj.getDate()<=10?-1:0);
+  const m=moisBilan, prec=moisDecal(m,-1), [y,mm]=m.split("-");
+  const nav=h("div",{class:"row between",style:"margin-bottom:10px"},
+    h("button",{class:"btn ghost small",type:"button",onclick(){ moisBilan=moisDecal(m,-1); render(true); }},"‹ Mois d'avant"),
+    h("b",{style:"font-size:18px"},`${MOIS[+mm-1]} ${y}`),
+    h("button",{class:"btn ghost small",type:"button",disabled:m>=moisCourant(),onclick(){ moisBilan=moisDecal(m,1); render(true); }},"Mois suivant ›"));
+  const ops=D.operations.filter(o=>o.date&&o.date.startsWith(m));
+  const entrees=somme(ops.filter(o=>o.montant>0),o=>o.montant), sorties=-somme(ops.filter(o=>o.montant<0),o=>o.montant);
+  const frais=-somme(ops.filter(fraisOp),o=>o.montant);
+  const cats=(mo)=>{ const r={}; for(const d of D.depenses) if(d.date&&d.date.startsWith(mo)) r[d.categorie||"Autre"]=(r[d.categorie||"Autre"]||0)+num(d.montant); return r; };
+  const ce=cats(m), av=cats(prec);
+  const out=[nav];
+  if(ops.length) out.push(h("div",{class:"tuiles"},
+    tuile("Entré sur les comptes",eur0(entrees),"d'après la banque","vert"),
+    tuile("Sorti des comptes",eur0(sorties),"tout compris",""),
+    tuile(entrees>=sorties?"Mis de côté":"Dépensé en trop",eur0(Math.abs(entrees-sorties)),"entrées moins sorties",entrees>=sorties?"vert":"rouge"),
+    tuile("Frais de la banque",eur0(frais),frais?"à réclamer !":"aucun, bravo",frais?"rouge":"vert")));
+  else out.push(h("p",{class:"muted"},"Pas d'opérations de la banque pour ce mois-là : seules les dépenses notées sont comptées."));
+  const rouges=COMPTES.map(c=>[c,joursRouge(c,m)]).filter(([,n])=>n!=null);
+  if(rouges.length) out.push(h("h3",null,"Jours dans le rouge"),...rouges.map(([c,n])=>item(nomCompte(c),n?"recalculé à partir des opérations de la banque":"jamais passé sous zéro",n+" jour"+(n>1?"s":""),n?"bad":"good")));
+  const toutes=[...new Set([...Object.keys(ce),...Object.keys(av)])].sort((a,b)=>(ce[b]||0)-(ce[a]||0));
+  out.push(h("h3",null,"Dépenses par catégorie"));
+  if(!toutes.length) out.push(h("p",{class:"muted"},"Aucune dépense ce mois-là."));
+  for(const k of toutes){ const v=ce[k]||0, a=av[k]||0, diff=v-a;
+    out.push(item(k,a? (Math.abs(diff)<1?"comme le mois d'avant":`${diff>0?"+":"−"}${eur0(Math.abs(diff))} par rapport à ${MOIS[+prec.slice(5)-1]}`) : "",eur0(v),diff>20&&a?"bad":diff<-20?"good":"")); }
+  const totC=somme(Object.values(ce),x=>x), totA=somme(Object.values(av),x=>x);
+  if(toutes.length) out.push(h("div",{class:"tip "+(totC>totA?"warn":"good"),style:"margin-top:10px"},`Total des dépenses : ${eur0(totC)}`+(totA?` (${totC>totA?"+":"−"}${eur0(Math.abs(totC-totA))} par rapport au mois d'avant).`:".")));
+  return out;
+}
+
+// Alertes sur le téléphone (notifications)
+const surIOS=/iphone|ipad|ipod/i.test(navigator.userAgent), installee=matchMedia("(display-mode: standalone)").matches || navigator.standalone===true;
+function ecranAlertes(){
+  const box=h("div");
+  const ok='serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && location.protocol==="https:";
+  let fin=null; try{ fin=localStorage.getItem("nos-sous-alerte"); }catch(e){}
+  const remplir=()=>{ const out=[h("p",{class:"muted small",style:"margin-top:0"},"Le téléphone vous prévient tout seul : 3 jours avant de passer dans le rouge, quand un compte passe dans le rouge ou dépasse la limite de la banque, quand des frais tombent, quand un salaire arrive, ou pour une grosse dépense inhabituelle.")];
+    if(surIOS && !installee) out.push(h("div",{class:"tip warn"},"Sur iPhone, il faut d'abord installer l'appli : dans Safari, touchez le bouton Partager (carré avec une flèche), puis « Sur l'écran d'accueil ». Ouvrez ensuite Nos sous depuis la nouvelle icône et revenez ici."));
+    else if(!ok) out.push(h("div",{class:"tip warn"},"Ce navigateur ne sait pas recevoir les alertes. Ouvrez l'appli depuis le lien en https sur votre téléphone (Chrome sur Android, ou l'icône installée sur iPhone)."));
+    else if(Notification.permission==="denied") out.push(h("div",{class:"tip bad"},"Les notifications sont bloquées pour Nos sous. Autorisez-les dans les réglages du téléphone (Notifications → Nos sous), puis revenez ici."));
+    else if(fin){
+      out.push(h("div",{class:"tip good"},"Les alertes sont activées sur cet appareil."));
+      const test=h("button",{class:"btn",type:"button"},"M'envoyer une alerte d'essai");
+      test.onclick=async()=>{ test.disabled=true; try{ await fonctionBanque("tester",{endpoint:fin}); toast("Alerte envoyée : elle arrive dans quelques secondes."); }catch(err){ toast(err.message,{erreur:true}); } test.disabled=false; };
+      const stop=h("button",{class:"btn ghost",type:"button"},"Arrêter les alertes ici");
+      stop.onclick=async()=>{ stop.disabled=true; try{ const r=await navigator.serviceWorker.ready; const s=await r.pushManager.getSubscription(); if(s) await s.unsubscribe(); await fonctionBanque("desabonner",{endpoint:fin}).catch(()=>{}); }catch(e){}
+        try{ localStorage.removeItem("nos-sous-alerte"); }catch(e){} fin=null; toast("Alertes arrêtées sur cet appareil."); remplir(); };
+      out.push(h("div",{class:"row"},test,stop));
+    } else {
+      const go=h("button",{class:"btn",type:"button",style:"min-height:52px;font-size:17px"},"Activer les alertes sur ce téléphone");
+      go.onclick=async()=>{ go.disabled=true; go.textContent="Activation…";
+        try{
+          const perm=await Notification.requestPermission(); if(perm!=="granted") throw new Error("Vous n'avez pas autorisé les notifications.");
+          const reg=await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready;
+          const {cle}=await fonctionBanque("push_cle");
+          const brut=atob(cle.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((cle.length+3)%4)), u8=Uint8Array.from(brut,ch=>ch.charCodeAt(0));
+          const s=(await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8});
+          const nom=(surIOS?"iPhone":/android/i.test(navigator.userAgent)?"Android":"Ordinateur")+" "+new Date().toLocaleDateString("fr-FR");
+          await fonctionBanque("abonner",{abonnement:s.toJSON(),nom});
+          fin=s.endpoint; try{ localStorage.setItem("nos-sous-alerte",fin); }catch(e){}
+          toast("C'est activé ! Vous recevrez les alertes sur cet appareil."); remplir();
+        }catch(err){ toast(err.message||"Activation impossible",{erreur:true}); go.disabled=false; go.textContent="Activer les alertes sur ce téléphone"; } };
+      out.push(go, h("p",{class:"muted small"},"À faire sur chaque téléphone : le vôtre et celui de votre conjoint(e)."));
+    }
+    box.replaceChildren(...out); };
+  remplir(); return box;
+}
+
+// La page envoie au serveur le premier jour où chaque compte passera dans le rouge (pour l'alerte « 3 jours avant »)
+let dernierePrev="";
+function envoyerPrevisions(){
+  if(!db || lectureSeule || !codeFamille) return;
+  const comptes={};
+  for(const c of COMPTES){ const p=prevision(c); if(!p) continue;
+    let pt=null, depasse=false;
+    if(p.soldeAuj>=0) pt=p.pts.slice(1).find(x=>x.s<0);
+    if(!pt && p.aut && p.soldeAuj>=-p.aut){ pt=p.pts.slice(1).find(x=>x.s<-p.aut); depasse=!!pt; }
+    if(!pt) continue;
+    const grosse=pt.ops.filter(o=>o.montant<0).sort((a,b)=>a.montant-b.montant)[0];
+    comptes[c]={premierRouge:iso(pt.d),montant:Math.round(pt.s),nom:nomCompte(c).replace("Compte","compte"),depasse,cause:grosse?String(grosse.libelle||"").slice(0,40):""}; }
+  const txt=JSON.stringify(comptes); if(txt===dernierePrev) return; dernierePrev=txt;
+  db.doc("foyer/previsions").set({comptes,maj:Date.now()}).catch(()=>{ dernierePrev=""; });
+}
 const sec=(cle,titre,total,...contenu)=>({cle,titre,total,contenu});
 function nosComptes(){
   const b=bilan(moisCourant());
@@ -1425,6 +1657,10 @@ function nosComptes(){
   const credTri=D.credits.slice().sort((a,c)=>num(c.taux)-num(a.taux));
   return [
     sec("banque","Banque connectée",null,sousPage==="banque"? contenuBanque() : null),
+    sec("detecte","Prélèvements reconnus",(()=>{ const n=sousPage?0:suggestions().length; return n?n+" à vérifier":null; })(),sousPage==="detecte"? ecranDetecte() : null),
+    sec("bilan","Bilan du mois",null,sousPage==="bilan"? ecranBilan() : null),
+    sec("frais","Frais et abonnements",null,sousPage==="frais"? ecranFrais() : null),
+    sec("alertes","Alertes sur le téléphone",null,sousPage==="alertes"? ecranAlertes() : null),
     sec("rentre","Ce qui rentre",eur0(b.revFixes)+"/mois",
       D.revenus.map(r=>item(r.libelle,`arrive sur le ${nomCompte(compteDe(r)).replace("Compte ","compte ")} · ${fq(r)} · ${jr(r)}${finTxt(r)}`,eur(r.montant),actif(r,moisCourant())?"good":"muted",actions("revenus",r))),
       formAjout([champ("Libellé",inp("libelle","text",{required:true,placeholder:"Salaire, CAF…"})),champ("Arrive sur",sel("qui",qOpts(),"p1")),
@@ -1657,7 +1893,14 @@ function ouvrirEdition(liste,x){
       else if(type==="mois") patch[cle]=+val||1;
       else patch[cle]=String(val).trim(); }
     if(liste==="credits" && num(patch.capitalRestant)!==num(x.capitalRestant)) patch.capitalLe=aujIso;
-    fermer(); message="Modification enregistrée."; await modifier(liste,x.id,patch); render(true); };
+    fermer(); message="Modification enregistrée."; await modifier(liste,x.id,patch);
+    // Catégories qui apprennent : on retient le choix pour ce marchand et on l'applique aux autres paiements identiques
+    const cm=liste==="depenses" && x.banque && patch.categorie && patch.categorie!==x.categorie? cleMarchand(x.libelle) : "";
+    if(cm){ const autres=D.depenses.filter(d=>d.id!==x.id && d.banque && cleMarchand(d.libelle)===cm && d.categorie!==patch.categorie);
+      await majConfig({regles:{[cm]:patch.categorie}});
+      for(const d of autres) await modifier("depenses",d.id,{categorie:patch.categorie});
+      toast(`Retenu : « ${libelleJoli(cm)} » ira toujours dans ${patch.categorie}`+(autres.length?` (${autres.length} autre(s) paiement(s) corrigé(s)).`:".")); }
+    render(true); };
   const voile=h("div",{class:"voile"},h("div",{class:"feuille"},h("div",{class:"row between"},h("h2",{style:"margin:0"},TITRES[liste]),h("button",{type:"button",class:"del",onclick:fermer},"Annuler")),f));
   voile.onclick=e=>{ if(e.target===voile) fermer(); };
   saisie.replaceChildren(voile);
@@ -1692,6 +1935,7 @@ function render(force){
   const cle=onglet+"|"+mode+"|"+(sousPage||"")+"|"+compteSel;
   if(cle!==dernierEcran){ dernierEcran=cle; contenu.forEach((el,k)=>{ if(el.classList){ el.classList.add("ns-entree"); el.style.setProperty("--i",k); } }); }
   app.className="wrap v-"+onglet; app.replaceChildren(...contenu); message="";
+  clearTimeout(render.tPrev); render.tPrev=setTimeout(()=>{ try{ envoyerPrevisions(); }catch(e){} },3000);
 }
 app.addEventListener("focusout",()=>{ if(enAttente) setTimeout(()=>{ if(enAttente) render(); },200); });
 { const map={accueil:"accueil",banque:"banque",depenses:"depenses",epargne:"livrets",gerer:"gerer",complet:"toutvoir"};
@@ -1826,7 +2070,7 @@ function brancher(){
   for(const l of LISTES) db.collection(l).onSnapshot(s=>{ D[l]=s.docs.map(d=>Object.assign({},d.data(),{id:d.id})); if(!s.metadata.fromCache) ok(l); else render(); },ko);
   db.doc("foyer/config").onSnapshot(s=>{ const c=s.exists?s.data():{};
     D.reglages=Object.assign({p1:"Personne 1",p2:"Personne 2"},c.reglages||{});
-    for(const k of ["budgets","comptes","epargne","clopes","plan"]) D[k]=JSON.parse(JSON.stringify(c[k]||{}));
+    for(const k of ["budgets","comptes","epargne","clopes","plan","regles","ignores"]) D[k]=JSON.parse(JSON.stringify(c[k]||{}));
     D.banque=c.banque||null;
     if(!s.metadata.fromCache) ok("config"); else render(); },ko);
 }
@@ -1861,6 +2105,8 @@ async function demarrer(){
 }
 // Accès aux calculs pour les tests automatiques (seulement avec ?test=1 dans l'adresse)
 if(/[?&]test=1/.test(location.search)) window.__ns={prevision,prevusLe,notesLe,estimationJour,finCredit,bilan,majDate,get D(){ return D; }};
+// Appli installable : le programme d'arrière-plan (alertes + ouverture hors ligne), seulement en https
+if("serviceWorker" in navigator && location.protocol==="https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
 demarrer();
 }
 </script>
