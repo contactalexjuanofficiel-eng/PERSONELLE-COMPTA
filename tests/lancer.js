@@ -14,6 +14,7 @@ const TESTS = [
   ["t24.js", "semaine, plan, économies, objectifs, défis"],
   ["t25.js", "Gérer : revenus et argent exceptionnel"],
   ["t26.js", "bouton retour du téléphone, mode simple"],
+  ["t27.js", "mode découverte : foyer inventé, rien enregistré, aucun appel réseau"],
 ];
 const dossier = fs.mkdtempSync(path.join(os.tmpdir(), "nos-sous-tests-")); // captures d'écran ici
 let echecs = 0;

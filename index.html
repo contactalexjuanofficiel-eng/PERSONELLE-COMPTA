@@ -32,6 +32,7 @@
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 .wrap{max-width:1500px;margin:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.bandeau-demo{background:#f0ad45;color:#1d1300;text-align:center;font:600 14px Inter,sans-serif;padding:8px 12px}
 .tip.cliquable{cursor:pointer}.afaire{margin-bottom:18px}.afaire .autres{margin:0}.afaire .autres>summary{font:600 15px Inter,sans-serif}.tip.cliquable:active{transform:scale(.99)}
 header{background:light-dark(#1240e0,#1d3fc4);color:#fff;padding-block:14px}
 header h1{font:700 26px/1.1 "Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;margin:0}
@@ -593,7 +594,8 @@ const vide = () => ({reglages:{p1:"Personne 1",p2:"Personne 2"},budgets:{},banqu
 
 let D = vide(), db = null, lectureSeule = false, message = "";
 function chargerLocal(){ try{ const o=JSON.parse(localStorage.getItem(CLE)); if(o) D=Object.assign(vide(),o); }catch(e){} }
-function sauverLocal(){ if(db) return; try{ localStorage.setItem(CLE, JSON.stringify(D)); }catch(e){} }
+let demo=false;
+function sauverLocal(){ if(db||demo) return; try{ localStorage.setItem(CLE, JSON.stringify(D)); }catch(e){} }
 
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const num = v => { const n=parseFloat(String(v??"").replace(/\s/g,"").replace(",",".")); return isFinite(n)? n : 0; };
@@ -1404,6 +1406,7 @@ function limites(mois){
 let codeFamille=null;
 const ADRESSE_RETOUR="https://contactalexjuanofficiel-eng.github.io/PERSONELLE-COMPTA/";
 async function fonctionBanque(action,extra={}){
+  if(demo) throw new Error("Pas disponible en mode découverte : ici, tout est inventé.");
   let r; try{ r=await fetch(SUPA.url+"/functions/v1/banque",{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPA.cle},body:JSON.stringify(Object.assign({action,code:codeFamille},extra))}); }
   catch(e){ throw new Error("Pas de connexion internet."); }
   const j=await r.json().catch(()=>({erreur:"Réponse illisible du serveur."}));
@@ -2300,10 +2303,35 @@ function ecranCode(erreurTxt){
   app.className="wrap"; app.replaceChildren(h("div",{class:"simple ns-entree",style:"margin-top:30px"},card(illus("codeFamille"),h("h2",null,"Bienvenue sur Nos sous"),
     h("p",null,"Pour voir vos comptes, ouvrez le lien envoyé par Alexis, ou tapez le code famille."),
     erreurTxt? h("div",{class:"tip bad"},erreurTxt) : null, f,
+    h("button",{class:"btn ghost",style:"margin-top:14px;width:100%;min-height:48px",onclick(){ modeDemo(); }},"Découvrir avec un foyer d'exemple"),
     h("button",{class:"lien",style:"margin-top:14px",onclick(){ document.getElementById("tabs").hidden=false; modeLocal(); }},"Utiliser sans partage, sur cet appareil seulement"))));
 }
 const etat=document.getElementById("etat");
 function modeLocal(){ db=null; chargerLocal(); etat.textContent="Mode local : données sur cet appareil uniquement"; render(true); }
+// Mode découverte : un foyer inventé, rien n'est enregistré ni envoyé (pour montrer l'appli à des amis)
+function modeDemo(){
+  demo=true; db=null; majDate(); document.getElementById("tabs").hidden=false;
+  const j=n=>iso(plusJours(auj,n)), m=auj.getMonth()+1, id=()=>uid();
+  const ops=[]; for(const k of [1,2]){ const d=x=>iso(new Date(auj.getFullYear(),auj.getMonth()-k,x,12));
+    ops.push({id:id(),compte:"commun",date:d(4),montant:k===1?-68.4:-62.4,libelle:"PRLV SEPA EDF CLIENTS",banque:true},{id:id(),compte:"p1",date:d(12),montant:-13.49,libelle:"PRLV NETFLIX.COM",banque:true},
+      {id:id(),compte:"commun",date:d(15),montant:-8,libelle:"FRAIS COMMISSION INTERVENTION",banque:true,frais:true},{id:id(),compte:"p1",date:d(28),montant:1650,libelle:"VIR SALAIRE ENTREPRISE",banque:true}); }
+  D=Object.assign(vide(),{
+    reglages:{p1:"Sam",p2:"Léa"},
+    comptes:{commun:{montant:60,date:aujIso,at:Date.now(),decouvert:300},p1:{montant:380,date:aujIso,at:Date.now()},p2:{montant:760,date:aujIso,at:Date.now()}},
+    revenus:[{id:id(),libelle:"Salaire Sam",qui:"p1",frequence:"mensuel",jour:28,mois:m,montant:1650},{id:id(),libelle:"Salaire Léa",qui:"p2",frequence:"mensuel",jour:2,mois:m,montant:1400},{id:id(),libelle:"CAF",qui:"commun",frequence:"mensuel",jour:6,mois:m,montant:180}],
+    charges:[{id:id(),libelle:"Loyer",categorie:"Logement",qui:"commun",frequence:"mensuel",jour:5,mois:m,montant:720},{id:id(),libelle:"EDF",categorie:"Énergie",qui:"commun",frequence:"mensuel",jour:4,mois:m,montant:62.4},
+      {id:id(),libelle:"Box internet SFR",categorie:"Télécom",qui:"commun",frequence:"mensuel",jour:8,mois:m,montant:45},{id:id(),libelle:"Assurance auto",categorie:"Assurances",qui:"p1",frequence:"mensuel",jour:10,mois:m,montant:78}],
+    credits:[{id:id(),libelle:"Crédit voiture",type:"Auto",qui:"commun",mensualite:210,jour:10,capitalRestant:6200,taux:5.9}],
+    virements:[{id:id(),libelle:"Part de Sam",de:"p1",vers:"commun",montant:650,jour:29},{id:id(),libelle:"Part de Léa",de:"p2",vers:"commun",montant:550,jour:3}],
+    livrets:[{id:id(),prenom:"Nina",soldeDepart:420,objectif:1000,sources:[{compte:"p1",montant:15,jour:5}]}],
+    depenses:[{id:id(),date:j(-1),categorie:"Courses",libelle:"Supermarché",qui:"commun",montant:64.2},{id:id(),date:j(-3),categorie:"Carburant",libelle:"Essence",qui:"p1",montant:45},{id:id(),date:j(-5),categorie:"Loisirs / sorties",libelle:"Pizza",qui:"commun",montant:28}],
+    ponctuels:[{id:id(),date:j(12),libelle:"Remboursement mutuelle",qui:"p2",montant:60}],
+    operations:ops,
+    objectifs:{a1:{nom:"🎄 Noël",cible:300,mis:120,date:moisDecal(moisCourant(),2),cree:aujIso}}});
+  etat.textContent="Découverte : foyer inventé, rien n'est enregistré";
+  document.body.prepend(h("div",{class:"bandeau-demo"},"Mode découverte : un foyer inventé. Touchez tout, rien n'est enregistré."));
+  render(true);
+}
 function brancher(){
   etat.textContent="Connexion…";
   const recu=new Set(), attendu=LISTES.length+1;
@@ -2319,6 +2347,7 @@ function brancher(){
 }
 async function demarrer(){
   const surClaude=!!(window.claude && window.claude.use);
+  if(/[?&#]demo\b/.test(location.search+location.hash)){ modeDemo(); return; }
   const code=lireCode(); codeFamille=code;
   // 1. Le lien avec le code famille : base partagée sans compte
   if(code){
