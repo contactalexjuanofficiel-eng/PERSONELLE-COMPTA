@@ -986,8 +986,9 @@ depenses(){
 epargne(){ return mode==="simple"? [carteLivrets(), carteObjectifs(), carteDefis()] : [carteLivrets(), carteObjectifs(), carteDefis(), carteCoussin()]; },
 
 gerer(){
-  const secs=nosComptes();
-  const DESC={rentre:"Salaires, CAF, primes",charges:"Électricité, assurances, box…",credits:"Prêt maison, voiture…",virements:"Entre le compte joint et vos comptes",
+  const ORDRE=["banque","rentre","exceptionnel","charges","credits","virements","repart","detecte","bilan","economies","frais","alertes","simu","reglages"];
+  const secs=nosComptes().sort((a,b)=>(ORDRE.indexOf(a.cle)+99)%99-(ORDRE.indexOf(b.cle)+99)%99);
+  const DESC={rentre:"Salaires, CAF, pensions : ce qui revient chaque mois",exceptionnel:"Prime, remboursement, vente : une seule fois",charges:"Électricité, assurances, box…",credits:"Prêt maison, voiture…",virements:"Entre le compte joint et vos comptes",
     banque:"Crédit Agricole : soldes et opérations automatiques",detecte:"Ce que la banque prélève chaque mois",bilan:"Ce qui est entré, sorti, les frais",frais:"Frais bancaires, abonnements à revoir",alertes:"Être prévenu avant le rouge",economies:"Ce qu'on peut renégocier, les erreurs de la banque",repart:"La part de chacun sur le compte joint",simu:"Tester une économie ou un regroupement de crédits",reglages:"Prénoms, sauvegarde, tout effacer"};
   const ICO={rentre:"M12 19V5M5 12l7-7 7 7",charges:"M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",credits:"M3 7h18v10H3zM3 11h18",virements:"M4 8h14l-3-3M20 16H6l3 3",
     repart:"M12 3v18M5 8h14M7 8l-3 7h6zM17 8l-3 7h6z",simu:"M4 20l6-6 4 4 6-8",reglages:"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3"};
@@ -998,7 +999,7 @@ gerer(){
     card(ici.contenu)];
   return [h("h2",{style:"font-size:24px"},"Gérer nos comptes"),h("p",{class:"muted"},"Ce qu'on règle une fois et qu'on modifie rarement."),
     h("div",{class:"menu"},secs.map(x=>h("button",{class:"menu-tuile",onclick(){ sousPage=x.cle; render(true); window.scrollTo(0,0); }},
-      h("span",{class:"menu-ico"},svgDe(ICONES[{charges:"prelevements",repart:"repartition",simu:"simulateur",banque:"banque",detecte:"calendrier",bilan:"toutvoir",frais:"carte",alertes:"alerte",economies:"tirelire"}[x.cle]||x.cle]||ICONES.info)),
+      h("span",{class:"menu-ico"},svgDe(ICONES[{exceptionnel:"tirelire",charges:"prelevements",repart:"repartition",simu:"simulateur",banque:"banque",detecte:"calendrier",bilan:"toutvoir",frais:"carte",alertes:"alerte",economies:"tirelire"}[x.cle]||x.cle]||ICONES.info)),
       h("span",{class:"menu-txt"},h("b",null,x.titre),h("span",{class:"muted small"},DESC[x.cle]||"")),
       h("span",{class:"menu-tot"},x.total||""),h("span",{class:"menu-fl"},"›"))))];
 },
@@ -1122,7 +1123,7 @@ function pourquoiRouge(p){
   const recoit=D.revenus.some(r=>compteDe(r)===p.c) || D.virements.some(v=>v.vers===p.c);
   if(!p.retour && p.c==="commun" && !D.virements.some(v=>v.vers==="commun")){ t+=" Aucun virement de vos comptes vers le compte joint n'est enregistré : pour l'outil, il paie tout sans rien recevoir.";
     boutons.push(h("button",{class:"btn small",onclick(){ onglet="gerer"; sousPage="repart"; render(true); window.scrollTo(0,0); }},"Créer les virements vers le joint")); }
-  else if(!p.retour && !recoit) t+=" Aucun salaire ni virement n'arrive sur ce compte : indiquez sur quel compte arrive chaque salaire (Gérer → Ce qui rentre).";
+  else if(!p.retour && !recoit) t+=" Aucun salaire ni virement n'arrive sur ce compte : indiquez sur quel compte arrive chaque salaire (Gérer → Revenus de chaque mois).";
   if(!p.sansJour && aDecaler(p).length){ t+=" Des prélèvements tombent avant la paie : les décaler juste après peut suffire.";
     boutons.push(h("button",{class:"btn ghost small",onclick(){ compteSel=p.c; aller("banque"); }},"Voir quoi décaler")); }
   // Toucher n'importe où sur l'encadré mène directement à l'endroit à corriger
@@ -1186,7 +1187,7 @@ function planSortie(p){
   const etapes=[];
   const etape=(titre,texte,fait)=>etapes.push(h("div",{class:"item"},h("div",null,h("div",{class:"t"},(fait?"✅ ":"")+titre),h("div",{class:"m"},texte)),h("div")));
   if(dec.length) etape("Décaler les prélèvements d'avant la paie",dec.map(d=>`« ${d.o.libelle} » du ${d.jour} au ${d.vers}`).join(" · ")+". Un appel ou un message à chaque organisme, c'est gratuit.");
-  else etape("Les dates de prélèvement",jourDePaie(p.c)?"Aucun prélèvement à décaler dans les 30 jours.":"Indiquez le jour d'arrivée des salaires (onglet Gérer → Ce qui rentre).",!!jourDePaie(p.c));
+  else etape("Les dates de prélèvement",jourDePaie(p.c)?"Aucun prélèvement à décaler dans les 30 jours.":"Indiquez le jour d'arrivée des salaires (onglet Gérer → Revenus de chaque mois).",!!jourDePaie(p.c));
   etape("Faire plafonner les frais","Demandez l'offre « clientèle fragile » : 3 €/mois maximum, frais d'incidents limités à 20 €/mois et 200 €/an.",!!p.b.fragile);
   etape("Avoir un découvert autorisé","Il coûte moins cher qu'un découvert non autorisé et évite les commissions. Depuis le 20/11/2026, au-delà de 200 € la banque vérifie votre budget.",p.aut>0);
   if(D.credits.some(c=>c.type==="Renouvelable")) etape("Solder le crédit renouvelable","C'est le plus cher : chaque euro en plus va d'abord sur lui.");
@@ -1747,7 +1748,7 @@ function anomalies(){
     out.push({titre:libelleJoli(r.cle)+" a augmenté",texte:`${eur(r.montant)} d'habitude, ${eur(r.dernier)} la dernière fois (+${eur(r.dernier-r.montant)}). Vérifiez si on vous a prévenu, et si l'offre vaut encore le coup.`});
   if(D.operations.length) for(const p of D.ponctuels){ if(!p.date || p.date>iso(plusJours(auj,-5)) || p.date<iso(plusJours(auj,-60))) continue;
     const arrive=D.operations.some(o=>o.montant>0 && Math.abs(o.montant-num(p.montant))<=1 && o.date>=iso(plusJours(parse(p.date),-10)));
-    if(!arrive) out.push({titre:`« ${p.libelle} » pas encore arrivé`,texte:`Prévu le ${dateLisible(p.date)} (${eur(num(p.montant))}), mais la banque ne l'a pas vu passer. Relancez l'organisme, ou corrigez la date dans Gérer → Ce qui rentre.`}); }
+    if(!arrive) out.push({titre:`« ${p.libelle} » pas encore arrivé`,texte:`Prévu le ${dateLisible(p.date)} (${eur(num(p.montant))}), mais la banque ne l'a pas vu passer. Relancez l'organisme, ou corrigez la date dans Gérer → Argent exceptionnel.`}); }
   return out;
 }
 function ecranEconomies(){
@@ -1847,13 +1848,14 @@ function nosComptes(){
     sec("frais","Frais et abonnements",null,sousPage==="frais"? ecranFrais() : null),
     sec("economies","Économies et erreurs",(()=>{ const n=sousPage?0:anomalies().length; return n?n+" à vérifier":null; })(),sousPage==="economies"? ecranEconomies() : null),
     sec("alertes","Alertes sur le téléphone",null,sousPage==="alertes"? ecranAlertes() : null),
-    sec("rentre","Ce qui rentre",eur0(b.revFixes)+"/mois",
+    sec("rentre","Revenus de chaque mois",eur0(b.revFixes)+"/mois",
       D.revenus.map(r=>item(r.libelle,`arrive sur le ${nomCompte(compteDe(r)).replace("Compte ","compte ")} · ${fq(r)} · ${jr(r)}${finTxt(r)}`,eur(r.montant),actif(r,moisCourant())?"good":"muted",actions("revenus",r))),
       formAjout([champ("Libellé",inp("libelle","text",{required:true,placeholder:"Salaire, CAF…"})),champ("Arrive sur",sel("qui",qOpts(),"p1")),
         champ("Fréquence",sel("frequence",Object.keys(FREQ))),champ("Jour d'arrivée",inp("jour","number",{min:1,max:31,step:1,style:"width:90px"})),
         champ("Montant (€)",inp("montant","number",{required:true})),champ("Jusqu'au (facultatif)",inp("fin","month"))],
-        v=>ajouter("revenus",{libelle:v.libelle.trim(),qui:v.qui,frequence:v.frequence,jour:Math.round(num(v.jour)),mois:auj.getMonth()+1,montant:num(v.montant),fin:v.fin||""})),
-      h("h3",null,"Argent exceptionnel (prime, remboursement, vente…)"),
+        v=>ajouter("revenus",{libelle:v.libelle.trim(),qui:v.qui,frequence:v.frequence,jour:Math.round(num(v.jour)),mois:auj.getMonth()+1,montant:num(v.montant),fin:v.fin||""}))),
+    sec("exceptionnel","Argent exceptionnel",pon.filter(p=>p.date>=aujIso).length? eur0(somme(pon.filter(p=>p.date>=aujIso)))+" à venir" : null,
+      h("p",{class:"muted small",style:"margin-top:0"},"L'argent qui n'arrive qu'une seule fois : une prime, un remboursement, une vente… Il est compté seulement le jour indiqué."),
       pon.slice(0,10).map(p=>item(p.libelle,`${dateLisible(p.date)} · arrive sur le ${nomCompte(compteDe(p)).replace("Compte ","compte ")}`,eur(p.montant),"good",actions("ponctuels",p))),
       formAjout([champ("Date",inp("date","date",{required:true,value:aujIso})),champ("Libellé",inp("libelle","text",{required:true})),
         champ("Arrive sur",sel("qui",qOpts(),"p1")),champ("Montant (€)",inp("montant","number",{required:true}))],
@@ -1901,7 +1903,7 @@ function repartition(){
   const lim=CATS_DEP.reduce((s,c)=>s+num(D.budgets[c]),0), prec=somme(depMois(moisDecal(mois,-1)));
   const vie=lim||prec;
   const d1=paye("p1"), d2=paye("p2"), dc=paye("commun")+vie, total=dc+d1+d2, besoin=Math.max(0,total-rc);
-  if(!r1&&!r2) return h("p",{class:"muted"},"Indiquez pour qui est chaque salaire (dans « Ce qui rentre ») pour voir la répartition.");
+  if(!r1&&!r2) return h("p",{class:"muted"},"Indiquez pour qui est chaque salaire (dans « Revenus de chaque mois ») pour voir la répartition.");
   const part=r1/(r1+r2), j1=besoin*part, j2=besoin-j1, v1=j1-d1, v2=j2-d2;
   const fiche=(nom,r,d,v,j)=>card(h("div",{style:"font-weight:700;margin-bottom:4px"},nom),
     item("Salaire",null,eur0(r)),item("Paie déjà de son côté",null,eur0(d)),
