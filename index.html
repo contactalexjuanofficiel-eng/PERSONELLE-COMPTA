@@ -1355,9 +1355,15 @@ function contenuBanque(){
     if(!e.configure){
       const appId=h("input",{type:"text",placeholder:"ex. 1a2b3c4d-…",autocomplete:"off",style:"width:100%"});
       const fic=h("input",{type:"file",accept:".pem,.key,.txt"});
+      // L'Application ID est le nom du fichier de clé donné par Enable Banking (ex. 1e8fe2d0-….pem)
+      const idDepuisNom=nom=>{ const m=String(nom||"").match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i); return m? m[0] : ""; };
+      const idValide=v=>/^[A-Za-z0-9-]{8,80}$/.test(v) && !/BEGIN|PRIVATE/i.test(v);
+      fic.onchange=()=>{ const id=idDepuisNom(fic.files[0]&&fic.files[0].name); if(id && !idValide(appId.value.trim())){ appId.value=id; toast("Application ID trouvé dans le nom du fichier : "+id); } };
       const colle=h("textarea",{rows:"5",autocomplete:"off",spellcheck:"false",placeholder:"-----BEGIN PRIVATE KEY-----\n…\n-----END PRIVATE KEY-----",style:"width:100%;font:12px monospace;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)"});
       const go=h("button",{class:"btn",type:"button"},"Enregistrer la clé");
       go.onclick=async()=>{ const f=fic.files[0]; const texte=f? await f.text() : colle.value.trim();
+        if(!idValide(appId.value.trim())){ const id=idDepuisNom(f&&f.name); if(id) appId.value=id; }
+        if(!idValide(appId.value.trim())){ toast("L'Application ID est l'identifiant court de l'application (ex. 1e8fe2d0-…), pas le texte de la clé.",{erreur:true}); return; }
         if(!appId.value.trim()||!texte){ toast("Indiquez l'identifiant, puis choisissez le fichier .pem ou collez la clé",{erreur:true}); return; }
         go.disabled=true; go.textContent="Vérification…";
         try{ const r=await fonctionBanque("configurer",{appId:appId.value.trim(),pem:texte}); colle.value=""; toast(r.avertissement?"Clé enregistrée, mais la banque répond : "+r.avertissement:"Clé enregistrée et vérifiée !",{erreur:!!r.avertissement}); remplir(); }
@@ -1368,7 +1374,7 @@ function contenuBanque(){
         etape(2,"Créer l'application",`Dans le panneau de contrôle → « API applications » → « Register new application » : Environment = Production, Application name = Nos sous, Allowed redirect URLs = ${ADRESSE_RETOUR}, Description = usage personnel. Validez : le site télécharge un fichier de clé (.pem) et affiche l'identifiant de l'application (Application ID). Gardez les deux.`),
         etape(3,"Activer avec vos comptes","Toujours dans le panneau, sur votre application : « Activate by linking accounts » → choisissez votre caisse régionale Crédit Agricole → validez dans Ma Banque. Eva fait pareil pour ses comptes si elle a un accès séparé."),
         etape(4,"Donner la clé à l'appli","Ici, collez l'Application ID et choisissez le fichier .pem :"),
-        h("div",{style:"display:grid;gap:8px;margin-top:8px"},champ("Application ID",appId),champ("Fichier de clé (.pem)",fic),champ("…ou collez ici le texte de la clé (ne le collez nulle part ailleurs)",colle),go),
+        h("div",{style:"display:grid;gap:8px;margin-top:8px"},champ("Application ID (rempli tout seul avec le fichier)",appId),champ("Fichier de clé (.pem)",fic),champ("…ou collez ici le texte de la clé (ne le collez nulle part ailleurs)",colle),go),
         h("p",{class:"muted small"},"La clé est rangée dans le coffre-fort chiffré de votre base, jamais dans la page ni sur GitHub."));
     } else {
       const liens=e.liens||[];
