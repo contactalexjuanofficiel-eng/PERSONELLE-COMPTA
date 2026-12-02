@@ -27,6 +27,7 @@
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 .wrap{max-width:1500px;margin:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.tip.cliquable{cursor:pointer}.tip.cliquable:active{transform:scale(.99)}
 header{background:light-dark(#1240e0,#1d3fc4);color:#fff;padding-block:14px}
 header h1{font:700 26px/1.1 "Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;margin:0}
 .etat{font-size:13px;opacity:.9}
@@ -1078,7 +1079,13 @@ function pourquoiRouge(p){
   else if(!p.retour && !recoit) t+=" Aucun salaire ni virement n'arrive sur ce compte : indiquez sur quel compte arrive chaque salaire (Gérer → Ce qui rentre).";
   if(!p.sansJour && aDecaler(p).length){ t+=" Des prélèvements tombent avant la paie : les décaler juste après peut suffire.";
     boutons.push(h("button",{class:"btn ghost small",onclick(){ compteSel=p.c; aller("banque"); }},"Voir quoi décaler")); }
-  return h("div",{class:"tip warn",style:"margin-top:-6px;margin-bottom:12px"},h("div",null,t),boutons.length?h("div",{class:"row",style:"margin-top:8px"},boutons):null);
+  // Toucher n'importe où sur l'encadré mène directement à l'endroit à corriger
+  const action=boutons.length? boutons[0].onclick : null;
+  return h("div",{class:"tip warn"+(action?" cliquable":""),style:"margin-top:-6px;margin-bottom:12px",role:action?"button":null,tabindex:action?"0":null,
+      onclick(e){ if(action && !e.target.closest("button")) action(); },
+      onkeydown(e){ if(action && (e.key==="Enter"||e.key===" ") && e.target===e.currentTarget){ e.preventDefault(); action(); } }},
+    h("div",null,t),boutons.length?h("div",{class:"row",style:"margin-top:8px"},boutons):null,
+    action? h("div",{class:"small",style:"margin-top:8px;font-weight:600"},"Toucher ici pour corriger →") : null);
 }
 // Fenêtre pour donner un jour aux prélèvements et crédits qui n'en ont pas
 function ouvrirJours(c){
