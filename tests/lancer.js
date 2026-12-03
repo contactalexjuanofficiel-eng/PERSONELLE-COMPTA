@@ -15,6 +15,7 @@ const TESTS = [
   ["t25.js", "Gérer : revenus et argent exceptionnel"],
   ["t26.js", "bouton retour du téléphone, mode simple"],
   ["t27.js", "mode découverte : foyer inventé, rien enregistré, aucun appel réseau"],
+  ["t28.js", "« Il restera » ne saute pas d'un jour à l'autre (75 jours, février compris)"],
 ];
 const dossier = fs.mkdtempSync(path.join(os.tmpdir(), "nos-sous-tests-")); // captures d'écran ici
 let echecs = 0;
