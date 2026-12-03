@@ -16,6 +16,7 @@ const TESTS = [
   ["t26.js", "bouton retour du téléphone, mode simple"],
   ["t27.js", "mode découverte : foyer inventé, rien enregistré, aucun appel réseau"],
   ["t29.js", "chiffres des comptes, semaine, bloc rouge : stables sur 75 jours"],
+  ["t30.js", "phrase du jour, pourquoi le chiffre a changé, prélèvement du jour pas encore passé"],
   ["t28.js", "« Il restera » ne saute pas d'un jour à l'autre (75 jours, février compris)"],
 ];
 const dossier = fs.mkdtempSync(path.join(os.tmpdir(), "nos-sous-tests-")); // captures d'écran ici

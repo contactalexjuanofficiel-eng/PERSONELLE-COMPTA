@@ -22,13 +22,14 @@ function main(auj){ const r={};
   for(const [c,v] of Object.entries(SOLDES)){ let s=v.montant; for(let d=plus(SOLDE_LE,1); d<=auj; d=plus(d,1)) s+=ops(d,c);
     const pts=[[auj,s]]; for(let i=1;i<=30;i++){ const d=plus(auj,i); s+=ops(d,c); pts.push([d,s]); }
     const pl=-v.decouvert; let pj=Infinity; for(let i=1;i<=30;i++) pj=Math.min(pj,(pts[i][1]-pl)/i); if(pts[0][1]<pl) pj=-1;
+    let pja=pts[0][1]-pl; for(let i=1;i<=30;i++) pja=Math.min(pja,(pts[i][1]-pl)/(i+1)); if(pts[0][1]<pl) pja=-1;
     let min=pts[0]; for(const x of pts) if(x[1]<min[1]) min=x;
     const prem=pts.find(x=>x[1]<(v.decouvert?pl:0));
-    r[c]={soldeAuj:pts[0][1],min,prem,pj}; }
+    r[c]={soldeAuj:pts[0][1],min,prem,pj,pja}; }
   return r; }
 (async()=>{ let pbs=0;
 for(let j=0;j<75;j++){ const auj=plus(SOLDE_LE,j), M=main(auj), {p,ctx,errs}=await ouvrir(auj,docs), A=await accueil(p);
-  const jd=new Date(auj+"T12:00:00Z").getUTCDay(), jRest=(7-jd)%7||7;
+  const jd=new Date(auj+"T12:00:00Z").getUTCDay(), jRest=(7-jd)%7+1;
   const pb=[];
   ["commun","p1","p2"].forEach((c,i)=>{ const m=M[c], k=A.comptes[i];
     if(lire(k.solde)!==Math.round(m.soldeAuj*100)/100) pb.push(`${c} solde ${k.solde} attendu ${m.soldeAuj}`);
@@ -38,8 +39,8 @@ for(let j=0;j<75;j++){ const auj=plus(SOLDE_LE,j), M=main(auj), {p,ctx,errs}=awa
     if(m.prem && m.prem[0]!==auj && !st.includes(jl(m.prem[0]))) pb.push(`${c} statut « ${st} » sans la date ${jl(m.prem[0])}`);
     if(!m.prem && m.min[1]>=0 && !/Ça va/.test(st)) pb.push(`${c} statut « ${st} » attendu ça va`);
   });
-  const sem=Object.values(M).reduce((t,m)=>t+(m.pj>=1?Math.floor(m.pj*jRest):0),0);
-  const semAff=A.semaine && /dépenser/.test(A.semaine)? lire(A.semaine.split(/dimanche :?|vient :?/)[1]) : 0;
+  const sem=Object.values(M).reduce((t,m)=>t+(m.pja>=1?Math.floor(m.pja*jRest):0),0);
+  const semAff=A.semaine && /dépenser/.test(A.semaine)? lire(A.semaine.split(/dimanche soir :?|aujourd'hui :?/)[1]) : 0;
   if(semAff!==sem) pb.push(`semaine ${semAff} attendu ${sem}`);
   // bloc rouge : le compte le plus bas
   const pire=Object.entries(M).filter(([,m])=>m.min[1]<0).sort((a,b)=>a[1].min[1]-b[1].min[1])[0];
