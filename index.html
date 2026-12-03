@@ -891,23 +891,26 @@ accueil(){
   if(!lectureSeule) out.push(h("button",{class:"btn gros-ajout",onclick(){ ouvrirSaisie(); }},svgDe(ICONES.plus),"Ajouter une dépense"));
   // 3. Les 30 prochains jours en chiffres (même période que les cartes des comptes)
   const fin30=plusJours(auj,30);
-  out.push(h("div",{class:"titre-section"},h("h2",null,"Les 30 prochains jours"),h("span",{class:"muted small"},`du ${dateLisible(aujIso)} au ${dateLisible(iso(fin30))}`)));
+  out.push(h("div",{class:"titre-section"},h("h2",null,"Les 30 prochains jours"),h("span",{class:"muted small"},`du ${dateLisible(iso(plusJours(auj,1)))} au ${dateLisible(iso(fin30))}`)));
   const bl=bilan(mois), F={entrees:0,prelev:0,credits:0,livrets:0,reg:0,notees:0}, L={entrees:[],prelev:[],credits:[],dep:[]};
-  // Ce qui est déjà noté d'aujourd'hui aux 30 prochains jours (dépenses, versements sur les livrets)
-  for(let i=0;i<=30;i++) for(const o of notesLe(iso(plusJours(auj,i)))){ (o.type==="Livret A"?L.prelev:L.dep).push([plusJours(auj,i),o]); if(o.type==="Livret A"){ F.prelev-=o.montant; F.livrets-=o.montant; } else F.notees-=o.montant; }
-  for(let i=0;i<=30;i++) for(const o of prevusLe(plusJours(auj,i))){ L[o.montant>0?"entrees":o.type==="Crédit"?"credits":o.type==="Dépense régulière"?"dep":"prelev"].push([plusJours(auj,i),o]); if(o.montant>0) F.entrees+=o.montant; else if(o.type==="Crédit") F.credits-=o.montant; else if(o.type==="Dépense régulière") F.reg-=o.montant; else { F.prelev-=o.montant; if(o.type==="Livret A") F.livrets-=o.montant; } }
-  const vie=Math.round(somme(COMPTES,c=>estimationJour(c).v)*30), reste=F.entrees-F.prelev-F.credits-vie-F.reg-F.notees;
+  // Ce qui est déjà noté de demain aux 30 prochains jours (dépenses, versements sur les livrets).
+  // Aujourd'hui est déjà compris dans le solde du jour : même période que la prévision des comptes.
+  for(let i=1;i<=30;i++) for(const o of notesLe(iso(plusJours(auj,i)))){ (o.type==="Livret A"?L.prelev:L.dep).push([plusJours(auj,i),o]); if(o.type==="Livret A"){ F.prelev-=o.montant; F.livrets-=o.montant; } else F.notees-=o.montant; }
+  for(let i=1;i<=30;i++) for(const o of prevusLe(plusJours(auj,i))){ L[o.montant>0?"entrees":o.type==="Crédit"?"credits":o.type==="Dépense régulière"?"dep":"prelev"].push([plusJours(auj,i),o]); if(o.montant>0) F.entrees+=o.montant; else if(o.type==="Crédit") F.credits-=o.montant; else if(o.type==="Dépense régulière") F.reg-=o.montant; else { F.prelev-=o.montant; if(o.type==="Livret A") F.livrets-=o.montant; } }
+  const vie=Math.round(somme(COMPTES,c=>estimationJour(c).v)*30), soldes=somme(ps,p=>p.soldeAuj), reste=soldes+F.entrees-F.prelev-F.credits-vie-F.reg-F.notees;
+  const finTxt=dateLisible(iso(fin30)), titreReste=reste>=0?"Il restera":"Il manquera";
   out.push(h("div",{class:"tuiles"},
     tuile("Ce qui va rentrer",eur0(F.entrees),"salaires, aides, primes","vert",()=>detail30("Ce qui va rentrer",L.entrees,F.entrees,"rentre")),
     tuile("Prélèvements",eur0(F.prelev),F.livrets?`dont livrets des filles ${eur0(F.livrets)}`:"factures, assurances…","",()=>detail30("Prélèvements",L.prelev,F.prelev,"charges")),
     tuile("Crédits",eur0(F.credits),`${pct0(bl.endettement)} des revenus`+(bl.endettement>0.35?" (trop)":""),bl.endettement>0.35?"rouge":"",()=>detail30("Crédits",L.credits,F.credits,"credits")),
     tuile("Dépenses courantes",eur0(vie+F.reg+F.notees),[F.notees?`notées ${eur0(F.notees)}`:"",F.reg?`régulières ${eur0(F.reg)}`:"",vie?`estimées ${eur0(vie)}`:""].filter(Boolean).join(" + ")||"aucune pour l'instant","",
       ()=>detail30("Dépenses courantes",L.dep,vie+F.reg+F.notees,"depenses",vie?h("div",{class:"tip info"},`En plus : ${eur0(vie)} de dépenses de tous les jours estimées (courses, essence…), d'après vos dépenses des derniers mois. Elles n'ont pas de date précise.`):null)),
-    tuile(reste>=0?"Il en reste":"Il en manque",eur0(Math.abs(reste)),ps.some(x=>x.niveau!=="vert")?"tous comptes ensemble, mais un compte passe quand même dans le rouge":"tous comptes ensemble, sur 30 jours",ps.some(x=>x.niveau==="rouge")?"":reste>=0?"vert":"rouge",()=>ouvrirFeuille(reste>=0?"Il en reste":"Il en manque",[
+    tuile(titreReste,eur0(Math.abs(reste)),`sur tous les comptes le ${finTxt}`+(ps.some(x=>x.niveau!=="vert")?", mais un compte passe dans le rouge avant":""),ps.some(x=>x.niveau==="rouge")?"":reste>=0?"vert":"rouge",()=>ouvrirFeuille(titreReste+" le "+finTxt,[
+      item("Sur les comptes aujourd'hui","tous comptes ensemble",(soldes<0?"− ":"")+eur0(Math.abs(soldes)),soldes<0?"bad":""),
       item("Ce qui va rentrer","salaires, aides, primes","+ "+eur0(F.entrees),"good"),item("Prélèvements","factures, assurances, livrets","− "+eur0(F.prelev)),
       item("Crédits",null,"− "+eur0(F.credits)),item("Dépenses courantes","notées, régulières et estimées","− "+eur0(vie+F.reg+F.notees)),
-      h("div",{class:"item",style:"font-weight:700"},h("div",{class:"t"},reste>=0?"Il en reste":"Il en manque"),h("div",{class:"v "+(reste>=0?"good":"bad")},eur0(Math.abs(reste)))),
-      h("p",{class:"muted small"},"Tous comptes réunis, du "+dateLisible(aujIso)+" au "+dateLisible(iso(fin30))+". Le détail par compte est dans l'onglet Banque.")]))));
+      h("div",{class:"item",style:"font-weight:700"},h("div",{class:"t"},titreReste+" le "+finTxt),h("div",{class:"v "+(reste>=0?"good":"bad")},eur0(Math.abs(reste)))),
+      h("p",{class:"muted small"},"Tous comptes réunis. On part de l'argent qui est sur les comptes aujourd'hui : ce chiffre ne bouge que quand de l'argent entre ou sort vraiment. Le détail par compte est dans l'onglet Banque.")]))));
   const afaire=[]; // par ordre d'importance
   for(const pr of ps.slice().sort((a,b)=>a.min.s-b.min.s)){ const t=pourquoiRouge(pr); if(t) afaire.push(t); }
   // Ce que la banque a appris : prélèvements à noter, bilan du mois qui vient de finir

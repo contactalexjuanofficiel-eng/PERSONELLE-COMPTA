@@ -72,13 +72,13 @@ function reference(D,aujIso){
     for(let i=1;i<=30;i++){ const d=plus(auj,i); s-=e; for(const o of [...prevus(d,c),...notes(iso(d),c)]) s+=o.v; if(s<min.s) min={s,d:iso(d)}; }
     res[c]={soldeAuj,min,fin:s,niveau:min.s>=0?"vert":min.s>=-aut?"orange":"rouge"};
   }
-  // tuiles des 30 prochains jours (aujourd'hui compris)
+  // tuiles des 30 prochains jours (de demain, comme la prévision) ; le reste part des soldes du jour
   const F={in:0,pre:0,cre:0,reg:0,notes:0};
-  for(let i=0;i<=30;i++){ const d=plus(auj,i);
+  for(let i=1;i<=30;i++){ const d=plus(auj,i);
     for(const o of prevus(d)){ if(o.v>0) F.in+=o.v; else if(o.t==="cre") F.cre-=o.v; else if(o.t==="reg") F.reg-=o.v; else F.pre-=o.v; }
     for(const o of notes(iso(d))){ if(o.t==="liv") F.pre-=o.v; else F.notes-=o.v; } }
   const vie=Math.round(comptes.reduce((s,c)=>s+estim(c),0)*30);
-  res.tuiles={entrees:F.in,prelev:F.pre,credits:F.cre,depenses:vie+F.reg+F.notes,reste:F.in-F.pre-F.cre-vie-F.reg-F.notes};
+  res.tuiles={entrees:F.in,prelev:F.pre,credits:F.cre,depenses:vie+F.reg+F.notes,reste:comptes.reduce((s,c)=>s+(res[c]?res[c].soldeAuj:0),0)+F.in-F.pre-F.cre-vie-F.reg-F.notes};
   return res;
 }
 

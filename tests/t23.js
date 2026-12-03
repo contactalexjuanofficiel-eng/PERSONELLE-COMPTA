@@ -17,7 +17,7 @@ await p.addInitScript(()=>localStorage.setItem('nos-sous-mode','complet')); awai
 await p.route('**/rest/v1/rpc/**',creer("BonCode12345",docs));
 await p.goto(PAGE+'#k=BonCode12345'); await p.clock.runFor(1500);
 console.log('cartes cliquables :',await p.locator('.tuile.cliquable').count());
-for(const t of ["Ce qui va rentrer","Prélèvements","Dépenses courantes","Il en reste"]){
+for(const t of ["Ce qui va rentrer","Prélèvements","Dépenses courantes","Il re"]){
   await p.locator('.tuile.cliquable',{hasText:t}).first().click(); await p.clock.runFor(200);
   console.log(' ',t,'→',(await p.textContent('.feuille')).replace(/\s+/g,' ').slice(0,150)); await p.click('.feuille >> text=Fermer'); }
 await p.locator('.tuile.cliquable',{hasText:"Prélèvements"}).first().click(); await p.click('.feuille >> text=Ajouter ou modifier'); await p.clock.runFor(200);
