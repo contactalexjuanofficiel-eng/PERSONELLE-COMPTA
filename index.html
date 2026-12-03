@@ -792,10 +792,11 @@ const estPerso={};
 function estimationJour(c="commun"){
   if(estPerso[c]!=null) return {v:estPerso[c],src:"votre valeur"};
   const du=arr=>arr.filter(d=>compteDe(d)===c);
-  const prec=moisDecal(moisCourant(),-1), dp=du(depMois(prec));
-  if(dp.length>=5) return {v:somme(dp)/joursDans(prec),src:"moyenne du mois dernier"};
-  const ce=du(depMois(moisCourant())), j=auj.getDate();
-  if(ce.length && j>=5) return {v:somme(ce)/j,src:"moyenne depuis le début du mois"};
+  // Moyenne des dépenses notées jusqu'à hier, sur les 60 derniers jours (au moins 30 jours au dénominateur) :
+  // elle évolue doucement d'un jour à l'autre, sans saut le 1er ou le 5 du mois.
+  const hier=iso(plusJours(auj,-1)), debut=iso(plusJours(auj,-60)), ds=du(D.depenses).filter(d=>d.date && d.date<=hier);
+  if(ds.length){ const premier=ds.reduce((m,d)=>d.date<m?d.date:m,hier), jours=Math.min(60,Math.round((parse(hier)-parse(premier))/864e5)+1);
+    return {v:somme(ds.filter(d=>d.date>=debut))/Math.max(30,jours),src:"moyenne des dernières semaines"}; }
   const bud=CATS_DEP.reduce((s,k)=>s+num(D.budgets[k]),0);
   if(bud && c==="commun") return {v:bud/30,src:"vos limites par catégorie"};
   return {v:0,src:"aucune dépense notée sur ce compte"};
@@ -833,8 +834,10 @@ function prevision(c="commun"){
   const iMin=pts.findIndex(x=>x.d.getTime()===min.d.getTime()), ptRetour=min.s<0? pts.slice(iMin).find(x=>x.s>=0) : null;
   const retour=ptRetour? {d:ptRetour.d, par:(ptRetour.ops.filter(o=>o.montant>0).sort((a,b)=>b.montant-a.montant)[0]||{}).libelle} : null;
   const premierNeg=pts.find(x=>x.s<0);
+  // Début du passage dans le rouge qui contient le point le plus bas (il peut y en avoir un autre avant)
+  let iDeb=iMin; while(min.s<0 && iDeb>0 && pts[iDeb-1].s<0) iDeb--; const debutCreux=min.s<0? pts[iDeb] : null;
   const sansJour=[...D.charges,...D.credits].filter(x=>compteDe(x)===c && !(num(x.jour)>=1)).length;
-  return {c,b,soldeAuj,pts,min,fin:s,est,aut,agios,frais:Math.min(pl,commissions*pu),parJour,manque,niveau,premier,premierNeg,retour,sansJour,dateSaisie:b.date};
+  return {c,b,soldeAuj,pts,min,fin:s,est,aut,agios,frais:Math.min(pl,commissions*pu),parJour,manque,niveau,premier,premierNeg,debutCreux,retour,sansJour,dateSaisie:b.date};
 }
 const toutesPrevisions = () => COMPTES.map(c=>prevision(c)).filter(Boolean);
 const GRAVITE={vert:0,orange:1,rouge:2};
@@ -845,7 +848,9 @@ function etatCourt(p){
   if(p.niveau==="vert") return "ça va";
   const qq=d=>`${d.getDate()} ${MOISC[d.getMonth()]}`;
   if(p.niveau==="rouge" && p.aut) return (!p.premier||p.premier===p.pts[0])? "dépasse déjà la limite" : `dépasse la limite ${q(p.premier.d)}`;
-  if(p.retour && p.premierNeg) return p.premierNeg===p.pts[0]? `dans le rouge jusqu'au ${qq(p.retour.d)}` : `dans le rouge du ${qq(p.premierNeg.d)} au ${qq(p.retour.d)}`;
+  if(p.retour && p.premierNeg){ const dc=p.debutCreux||p.premierNeg;
+    if(dc!==p.premierNeg) return `dans le rouge ${p.premierNeg===p.pts[0]?"dès aujourd'hui":"à partir du "+qq(p.premierNeg.d)}, puis encore du ${qq(dc.d)} au ${qq(p.retour.d)}`;
+    return dc===p.pts[0]? `dans le rouge jusqu'au ${qq(p.retour.d)}` : `dans le rouge du ${qq(dc.d)} au ${qq(p.retour.d)}`; }
   if(p.niveau==="orange"){ const n=p.premierNeg; if(!n||n===p.pts[0]) return "dans le rouge (dans l'autorisé)"; return `dans le rouge à partir du ${qq(n.d)} (dans l'autorisé)`; }
   if(!p.premier || p.premier===p.pts[0]) return p.aut? "dépasse déjà la limite" : "déjà dans le rouge";
   return p.aut? `dépasse la limite ${q(p.premier.d)}` : `dans le rouge à partir du ${qq(p.premier.d)}`;
@@ -868,7 +873,7 @@ function jourDePaie(c="commun"){
 function aDecaler(p){
   if(!p) return []; const paie=jourDePaie(p.c); if(!paie) return [];
   const out=[], vus=new Set();
-  for(const pt of p.pts) for(const o of pt.ops) if(o.src && !o.sansJour && o.montant<0 && o.apres<0 && pt.d.getDate()<paie && !vus.has(o.src.id)){ vus.add(o.src.id); out.push({o,jour:pt.d.getDate(),vers:Math.min(paie+2,28)}); }
+  for(const pt of p.pts) for(const o of pt.ops) if(o.src && !o.sansJour && o.montant<0 && o.apres<0 && pt.d.getDate()<paie && !vus.has(o.src.id)){ vus.add(o.src.id); { const vers=paie<=26? paie+2 : 2; if(vers!==pt.d.getDate()) out.push({o,jour:pt.d.getDate(),vers}); } }
   return out.sort((a,b)=>a.o.montant-b.o.montant).slice(0,4);
 }
 const mensualitePret=(K,t,n)=>{ if(n<=0) return 0; const r=t/1200; return r? K*r/(1-Math.pow(1+r,-n)) : K/n; };
@@ -895,9 +900,10 @@ accueil(){
   const bl=bilan(mois), F={entrees:0,prelev:0,credits:0,livrets:0,reg:0,notees:0}, L={entrees:[],prelev:[],credits:[],dep:[]};
   // Ce qui est déjà noté de demain aux 30 prochains jours (dépenses, versements sur les livrets).
   // Aujourd'hui est déjà compris dans le solde du jour : même période que la prévision des comptes.
-  for(let i=1;i<=30;i++) for(const o of notesLe(iso(plusJours(auj,i)))){ (o.type==="Livret A"?L.prelev:L.dep).push([plusJours(auj,i),o]); if(o.type==="Livret A"){ F.prelev-=o.montant; F.livrets-=o.montant; } else F.notees-=o.montant; }
-  for(let i=1;i<=30;i++) for(const o of prevusLe(plusJours(auj,i))){ L[o.montant>0?"entrees":o.type==="Crédit"?"credits":o.type==="Dépense régulière"?"dep":"prelev"].push([plusJours(auj,i),o]); if(o.montant>0) F.entrees+=o.montant; else if(o.type==="Crédit") F.credits-=o.montant; else if(o.type==="Dépense régulière") F.reg-=o.montant; else { F.prelev-=o.montant; if(o.type==="Livret A") F.livrets-=o.montant; } }
-  const vie=Math.round(somme(COMPTES,c=>estimationJour(c).v)*30), soldes=somme(ps,p=>p.soldeAuj), reste=soldes+F.entrees-F.prelev-F.credits-vie-F.reg-F.notees;
+  const cs=ps.map(p=>p.c);
+  for(let i=1;i<=30;i++) for(const c of cs) for(const o of notesLe(iso(plusJours(auj,i)),c)){ (o.type==="Livret A"?L.prelev:L.dep).push([plusJours(auj,i),o]); if(o.type==="Livret A"){ F.prelev-=o.montant; F.livrets-=o.montant; } else F.notees-=o.montant; }
+  for(let i=1;i<=30;i++) for(const c of cs) for(const o of prevusLe(plusJours(auj,i),c)){ L[o.montant>0?"entrees":o.type==="Crédit"?"credits":o.type==="Dépense régulière"?"dep":"prelev"].push([plusJours(auj,i),o]); if(o.montant>0) F.entrees+=o.montant; else if(o.type==="Crédit") F.credits-=o.montant; else if(o.type==="Dépense régulière") F.reg-=o.montant; else { F.prelev-=o.montant; if(o.type==="Livret A") F.livrets-=o.montant; } }
+  const vie=Math.round(somme(cs,c=>estimationJour(c).v)*30), soldes=somme(ps,p=>p.soldeAuj), reste=soldes+F.entrees-F.prelev-F.credits-vie-F.reg-F.notees;
   const finTxt=dateLisible(iso(fin30)), titreReste=reste>=0?"Il restera":"Il manquera";
   out.push(h("div",{class:"tuiles"},
     tuile("Ce qui va rentrer",eur0(F.entrees),"salaires, aides, primes","vert",()=>detail30("Ce qui va rentrer",L.entrees,F.entrees,"rentre")),
@@ -1029,7 +1035,7 @@ simple(){
     out.push(h("div",{class:"etat-mois gris"},h("div",{class:"phrase"},"Pour commencer : combien il y a sur nos comptes ?"),
       h("div",{class:"sous"},"Regardez votre appli de banque, choisissez le compte et tapez le montant. Mettez un « - » devant si le compte est dans le rouge."),formSoldeSimple()));
   } else {
-    const p=ps.slice().sort((a,b)=>GRAVITE[b.niveau]-GRAVITE[a.niveau])[0], nom=nomCompte(p.c).replace("Compte","le compte");
+    const p=ps.slice().sort((a,b)=>GRAVITE[b.niveau]-GRAVITE[a.niveau] || a.min.s-b.min.s)[0], nom=nomCompte(p.c).replace("Compte","le compte");
     const manque=Math.round(Math.max(0,-(p.min.s)-(p.aut||0)));
     const phrase = p.niveau==="vert"? (ps.length>1?"Ça va : nos comptes restent au-dessus de zéro.":"Ça va : le compte reste au-dessus de zéro.")
       : p.niveau==="rouge" && p.aut? ((!p.premier||p.premier===p.pts[0])? `Attention : ${nom} dépasse déjà la limite de la banque. Il manque ${eur0(manque)}.` : `Attention : ${quand(p.premier.d)}, ${nom} dépassera la limite de la banque. Il manquera ${eur0(manque)}.`)
@@ -1131,7 +1137,7 @@ function detail30(titre,lignes,total,ou,extra){
   let fermer=()=>{};
   const aller2=()=>{ fermer(); if(ou==="depenses") aller("depenses"); else { onglet="gerer"; sousPage=ou; render(true); window.scrollTo(0,0); } };
   const tri=lignes.slice().sort((a,b)=>a[0]-b[0]);
-  const contenu=[h("p",{class:"muted small",style:"margin-top:0"},`${tri.length} opération(s) du ${dateLisible(aujIso)} au ${dateLisible(iso(plusJours(auj,30)))} · total ${eur0(total)}`),
+  const contenu=[h("p",{class:"muted small",style:"margin-top:0"},`${tri.length} opération(s) du ${dateLisible(iso(plusJours(auj,1)))} au ${dateLisible(iso(plusJours(auj,30)))} · total ${eur0(total)}`),
     tri.length? tri.map(([d,o])=>item(o.libelle||o.type||"—",`${jourSemaine(d)} ${d.getDate()} ${MOIS[d.getMonth()]}`+(o.compte||o.qui?` · ${nomCompte(o.compte||o.qui)}`:""),eur(Math.abs(o.montant)),o.montant>0?"good":""))
       : h("p",{class:"muted"},"Rien de prévu sur cette période."),
     extra||null,
@@ -1194,7 +1200,7 @@ function jaugeDecouvert(p){
 }
 function conseilDuMoment(ps){
   if(!Array.isArray(ps)) ps=ps?[ps]:[];
-  const p=ps.slice().sort((a,b)=>GRAVITE[b.niveau]-GRAVITE[a.niveau])[0]||null;
+  const p=ps.slice().sort((a,b)=>GRAVITE[b.niveau]-GRAVITE[a.niveau] || a.min.s-b.min.s)[0]||null;
   const dec=ps.flatMap(x=>aDecaler(x)), sj=ps.reduce((n,x)=>n+x.sansJour,0);
   if(sj && p && p.niveau!=="vert") return ["warn",`indiquez le vrai jour de vos ${sj} prélèvement(s) sans date (onglet Gérer). Tant qu'il manque, l'outil les compte tous le 1er du mois et la prévision est faussée.`];
   if(dec.length) return ["bad",`appelez pour décaler « ${dec[0].o.libelle} » (${eur0(-dec[0].o.montant)}) du ${dec[0].jour} au ${dec[0].vers}, juste après la paie. C'est gratuit et ça évite le découvert avant le salaire.`];

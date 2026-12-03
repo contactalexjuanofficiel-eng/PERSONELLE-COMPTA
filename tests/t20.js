@@ -52,11 +52,9 @@ function reference(D,aujIso){
     for(const v of D.versements) if(v.date===ds&&(!c||(v.compte||"commun")===c)) o.push({t:"liv",v:-n(v.montant)});
     return o; }
   function estim(c){
-    const prev=iso(new Date(auj.getFullYear(),auj.getMonth()-1,1,12)).slice(0,7);
-    const dp=D.depenses.filter(x=>x.date.slice(0,7)===prev&&cpt(x)===c);
-    if(dp.length>=5) return dp.reduce((s,x)=>s+n(x.montant),0)/dim(+prev.slice(0,4),+prev.slice(5));
-    const ce=D.depenses.filter(x=>x.date.slice(0,7)===mc&&cpt(x)===c), j=auj.getDate();
-    if(ce.length&&j>=5) return ce.reduce((s,x)=>s+n(x.montant),0)/j;
+    const hier=iso(plus(auj,-1)), deb=iso(plus(auj,-60)), ds=D.depenses.filter(x=>cpt(x)===c&&x.date&&x.date<=hier);
+    if(ds.length){ const pr=ds.map(x=>x.date).sort()[0], j=Math.min(60,Math.round((parse(hier)-parse(pr))/864e5)+1);
+      return ds.filter(x=>x.date>=deb).reduce((s,x)=>s+n(x.montant),0)/Math.max(30,j); }
     const bud=Object.values(D.budgets||{}).reduce((s,v)=>s+n(v),0);
     if(bud&&c==="commun") return bud/30;
     return 0;
@@ -74,10 +72,11 @@ function reference(D,aujIso){
   }
   // tuiles des 30 prochains jours (de demain, comme la prévision) ; le reste part des soldes du jour
   const F={in:0,pre:0,cre:0,reg:0,notes:0};
-  for(let i=1;i<=30;i++){ const d=plus(auj,i);
-    for(const o of prevus(d)){ if(o.v>0) F.in+=o.v; else if(o.t==="cre") F.cre-=o.v; else if(o.t==="reg") F.reg-=o.v; else F.pre-=o.v; }
-    for(const o of notes(iso(d))){ if(o.t==="liv") F.pre-=o.v; else F.notes-=o.v; } }
-  const vie=Math.round(comptes.reduce((s,c)=>s+estim(c),0)*30);
+  const cs=comptes.filter(c=>res[c]); // seulement les comptes dont on connaît le solde
+  for(let i=1;i<=30;i++){ const d=plus(auj,i); for(const c of cs){
+    for(const o of prevus(d,c)){ if(o.v>0) F.in+=o.v; else if(o.t==="cre") F.cre-=o.v; else if(o.t==="reg") F.reg-=o.v; else F.pre-=o.v; }
+    for(const o of notes(iso(d),c)){ if(o.t==="liv") F.pre-=o.v; else F.notes-=o.v; } } }
+  const vie=Math.round(cs.reduce((s,c)=>s+estim(c),0)*30);
   res.tuiles={entrees:F.in,prelev:F.pre,credits:F.cre,depenses:vie+F.reg+F.notes,reste:comptes.reduce((s,c)=>s+(res[c]?res[c].soldeAuj:0),0)+F.in-F.pre-F.cre-vie-F.reg-F.notes};
   return res;
 }
